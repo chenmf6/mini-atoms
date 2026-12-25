@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { extractHtml, validateArtifact, isHtmlLike, injectStorageShim } from '../src/lib/core/html.ts';
 import { encodeSSE, parseSSE } from '../src/lib/core/sse.ts';
 import { slugify, isValidSlug, uniqueSlug } from '../src/lib/core/slug.ts';
-import { generateDemoHtml, matchTemplateId } from '../src/lib/core/demo.ts';
+import { generateDemoHtml, generateDemoFiles, matchTemplateId } from '../src/lib/core/demo.ts';
 import { buildPlan, projectTitle, versionTitle } from '../src/lib/core/planner.ts';
 import { buildUserPrompt, SYSTEM_PROMPT } from '../src/lib/core/prompt.ts';
 import {
@@ -101,8 +101,9 @@ test('planner / prompt: 规划步骤与上下文组装', () => {
   assert.match(versionTitle('做一个待办清单', 2), /^Version 2:/);
   assert.equal(projectTitle('   '), '未命名项目');
   assert.match(SYSTEM_PROMPT, /localStorage/);
-  assert.match(buildUserPrompt('加个按钮', '<html></html>'), /Existing application HTML/);
-  assert.doesNotMatch(buildUserPrompt('新建应用'), /Existing application HTML/);
+  assert.match(SYSTEM_PROMPT, /<FILE path=/);
+  assert.match(buildUserPrompt('加个按钮', '<FILE path="index.html">\n<html></html>\n</FILE>'), /Existing application source files/);
+  assert.doesNotMatch(buildUserPrompt('新建应用'), /Existing application source files/);
 });
 
 test('bundle: normalizePath 归一化并拒绝路径穿越', () => {
@@ -151,4 +152,16 @@ test('bundle: bundleFiles 内联 CSS/JS 与图片 data URL，输出通过 valida
   assert.doesNotMatch(html, /url\("\.\.\/assets\/logo\.png"\)/);
   assert.deepEqual(inferTechStack(files).sort(), ['Assets', 'CSS', 'HTML', 'JavaScript', 'Markdown']);
   assert.ok(imageByteSize(logo) > 0);
+});
+
+test('demo: 全部模板产出多文件集合且 bundleFiles 与 generateDemoHtml 一致', () => {
+  for (const prompt of ['待办清单', '记账本', '番茄钟', '计算器', '看板', '落地页', '随便做个应用']) {
+    const { files } = generateDemoFiles(prompt);
+    const paths = files.map((f) => f.path);
+    assert.deepEqual(paths, ['index.html', 'styles/main.css', 'js/app.js', 'assets/logo.svg', 'README.md']);
+    assert.equal(files.filter((f) => f.type === 'image').length, 1);
+    const bundled = bundleFiles(files);
+    assert.equal(validateArtifact(bundled).ok, true, `bundle failed: ${prompt}`);
+    assert.equal(bundled, generateDemoHtml(prompt).html, `html mismatch: ${prompt}`);
+  }
 });

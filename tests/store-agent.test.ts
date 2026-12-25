@@ -62,6 +62,13 @@ test('runGenerate: 首次生成与多轮迭代产出合法版本', async () => {
   assert.equal(ver1.versionNo, 1);
   assert.equal(validateArtifact(ver1.html).ok, true);
   assert.match(ver1.html, /localStorage/);
+  assert.equal(ver1.files.length, 5, '应产出 5 个源文件');
+  assert.deepEqual(ver1.files.map((f: any) => f.path), ['index.html', 'styles/main.css', 'js/app.js', 'assets/logo.svg', 'README.md']);
+  assert.ok(ver1.techStack.includes('HTML') && ver1.techStack.includes('CSS'));
+  const snap1 = await store.getSnapshot(p.id);
+  assert.ok(snap1!.activities.some((a) => a.type === 'plan'));
+  assert.ok(snap1!.activities.some((a) => a.type === 'file_write'));
+  assert.ok(snap1!.activities.some((a) => a.type === 'command'));
 
   const events2 = [];
   for await (const e of runGenerate({ store, projectId: p.id, prompt: '把主题改成绿色', mode: 'build' })) events2.push(e);

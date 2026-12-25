@@ -1,10 +1,13 @@
-/** DEMO_MODE：内置模板 + 关键词匹配，生成完整可交互、localStorage 持久化的单文件 HTML。 */
+/** DEMO_MODE：内置模板 + 关键词匹配，生成完整可交互、localStorage 持久化的多文件产物。 */
+
+import type { ArtifactFile } from './types.ts';
+import { bundleFiles, inferTechStack } from './bundle.ts';
 
 interface Template {
   id: string;
   keywords: string[];
   title: string;
-  render: () => string;
+  render: () => ArtifactFile[];
 }
 
 const COMMON_CSS = `
@@ -40,34 +43,71 @@ button:hover{border-color:#425ce1;color:#425ce1}
 .done{text-decoration:line-through;color:#9a9aa4}
 `;
 
-function wrapHtml(title: string, body: string, script: string): string {
-  return `<!DOCTYPE html>
+const LOGO_DATA_URL =
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0Ij48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxNiIgZmlsbD0iIzQyNWNlMSIvPjx0ZXh0IHg9IjMyIiB5PSI0NCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzQiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNmZmYiPkE8L3RleHQ+PC9zdmc+';
+
+const BRAND_CSS = `
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.brand img{width:26px;height:26px;border-radius:7px}
+.brand span{font-size:13px;font-weight:600;color:#6b6b76}
+`;
+
+/** 将模板组装成浏览器可直接执行的多文件集合（index.html + css + js + image + README）。 */
+function wrapFiles(title: string, body: string, script: string, description = ''): ArtifactFile[] {
+  const indexHtml = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeAttr(title)}</title>
-<style>${COMMON_CSS}</style>
+<link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
-<div class="wrap">${body}</div>
-<script>
-(function(){
+<div class="wrap">
+<div class="brand"><img src="assets/logo.svg" alt="logo"><span>Mini Atoms</span></div>
+${body}
+</div>
+<script src="js/app.js"></script>
+</body>
+</html>`;
+  const mainCss = `${COMMON_CSS}\n${BRAND_CSS}`;
+  const appJs = `(function(){
   function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
   function load(k,d){try{var s=localStorage.getItem(k);return s?JSON.parse(s):d}catch(e){return d}}
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   ${script}
-})();
-</script>
-</body>
-</html>`;
+})();`;
+  const readme = `# ${title}
+
+${description || `${title} — 由 Mini Atoms 生成的可交互应用，所有数据保存在浏览器本地。`}
+
+## 技术栈
+${inferTechStack([{ path: 'index.html', type: 'text', content: '' }, { path: 'styles/main.css', type: 'text', content: '' }, { path: 'js/app.js', type: 'text', content: '' }, { path: 'assets/logo.svg', type: 'image', content: LOGO_DATA_URL }]).map((t) => `- ${t}`).join('\n')}
+
+## 文件结构
+- \`index.html\` — 页面骨架与结构
+- \`styles/main.css\` — 样式与响应式布局
+- \`js/app.js\` — 交互逻辑与 localStorage 持久化
+- \`assets/logo.svg\` — 品牌图标（data URL）
+- \`README.md\` — 项目说明
+
+## 运行
+浏览器直接打开 \`index.html\` 即可，无需构建步骤。
+`;
+  return [
+    { path: 'index.html', content: indexHtml, type: 'text' },
+    { path: 'styles/main.css', content: mainCss, type: 'text' },
+    { path: 'js/app.js', content: appJs, type: 'text' },
+    { path: 'assets/logo.svg', content: LOGO_DATA_URL, type: 'image' },
+    { path: 'README.md', content: readme, type: 'text' },
+  ];
 }
 
 function escapeAttr(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
-const todoTemplate = (): string => wrapHtml('任务清单', `
+const todoTemplate = (): ArtifactFile[] => wrapFiles('任务清单', `
   <h1>任务清单</h1><p class="sub">添加、完成、筛选任务，数据自动保存在本地浏览器</p>
   <div class="stat"><div class="box"><div class="num" id="s-total">0</div><div class="lbl">全部</div></div>
   <div class="box"><div class="num" id="s-open">0</div><div class="lbl">进行中</div></div>
@@ -101,7 +141,7 @@ const todoTemplate = (): string => wrapHtml('任务清单', `
   render();
 `);
 
-const ledgerTemplate = (): string => wrapHtml('记账本', `
+const ledgerTemplate = (): ArtifactFile[] => wrapFiles('记账本', `
   <h1>记账本</h1><p class="sub">记录收支，自动汇总余额，数据保存在本地</p>
   <div class="stat"><div class="box"><div class="num" id="s-bal">¥0</div><div class="lbl">结余</div></div>
   <div class="box"><div class="num" id="s-in">¥0</div><div class="lbl">收入</div></div>
@@ -133,7 +173,7 @@ const ledgerTemplate = (): string => wrapHtml('记账本', `
   render();
 `);
 
-const pomodoroTemplate = (): string => wrapHtml('专注番茄钟', `
+const pomodoroTemplate = (): ArtifactFile[] => wrapFiles('专注番茄钟', `
   <h1>专注番茄钟</h1><p class="sub">25 分钟专注 / 5 分钟休息，完成次数自动记录</p>
   <div class="card" style="text-align:center;padding:36px 20px">
   <div class="row" style="justify-content:center;margin-bottom:18px"><button data-mode="focus">专注 25m</button><button data-mode="break">休息 5m</button></div>
@@ -160,7 +200,7 @@ const pomodoroTemplate = (): string => wrapHtml('专注番茄钟', `
   show();
 `);
 
-const calculatorTemplate = (): string => wrapHtml('计算器', `
+const calculatorTemplate = (): ArtifactFile[] => wrapFiles('计算器', `
   <h1>计算器</h1><p class="sub">支持四则运算与键盘输入，历史记录保存在本地</p>
   <div class="card" style="max-width:360px"><div id="display" style="font-size:40px;font-weight:700;text-align:right;padding:16px 8px;color:#141418;overflow:hidden">0</div>
   <div class="grid" style="grid-template-columns:repeat(4,1fr)">${['C', '(', ')', '/', '7', '8', '9', '*', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '=', '⌫'].map((k) => `<button data-k="${k}" class="${k === '=' ? 'btn-primary' : ''}">${k}</button>`).join('')}</div></div>
@@ -182,7 +222,7 @@ const calculatorTemplate = (): string => wrapHtml('计算器', `
   show();renderHist();
 `);
 
-const kanbanTemplate = (): string => wrapHtml('任务看板', `
+const kanbanTemplate = (): ArtifactFile[] => wrapFiles('任务看板', `
   <h1>任务看板</h1><p class="sub">点击卡片在「待办 / 进行中 / 已完成」间流转，数据保存在本地</p>
   <div class="card"><div class="row"><input id="inp" placeholder="输入新卡片，回车添加" style="flex:1;min-width:180px"><button class="btn-primary" id="add">添加</button></div></div>
   <div class="grid" id="board"></div>`, `
@@ -208,7 +248,7 @@ const kanbanTemplate = (): string => wrapHtml('任务看板', `
   render();
 `);
 
-const landingTemplate = (): string => wrapHtml('产品落地页', `
+const landingTemplate = (): ArtifactFile[] => wrapFiles('产品落地页', `
   <h1>Nova Studio</h1><p class="sub">让每个想法快速成为可用的产品 · 一个可交互的落地页示例</p>
   <div class="card" style="background:linear-gradient(135deg,#425ce1,#7d9aff);color:#fff;border:none;padding:36px">
   <span class="badge" style="background:rgba(255,255,255,.2);color:#fff">新版本上线</span>
@@ -229,7 +269,7 @@ const landingTemplate = (): string => wrapHtml('产品落地页', `
   render();
 `);
 
-const genericTemplate = (title: string): string => wrapHtml(title, `
+const genericTemplate = (title: string): ArtifactFile[] => wrapFiles(title, `
   <h1 id="title"></h1><p class="sub">由迷你 Atoms 生成的可交互应用 · 数据自动保存在本地</p>
   <div class="card"><div class="row"><input id="inp" placeholder="输入内容，回车保存" style="flex:1;min-width:180px"><button class="btn-primary" id="add">保存</button></div>
   <ul class="list" id="list"></ul></div>`, `
@@ -260,9 +300,15 @@ export function matchTemplateId(prompt: string): string {
   return 'generic';
 }
 
-export function generateDemoHtml(prompt: string): { html: string; templateId: string } {
+export function generateDemoFiles(prompt: string): { files: ArtifactFile[]; templateId: string } {
   const id = matchTemplateId(prompt);
   const tpl = TEMPLATES.find((t) => t.id === id);
   const title = tpl ? tpl.title : '我的应用';
-  return { html: tpl ? tpl.render() : genericTemplate(title), templateId: id };
+  return { files: tpl ? tpl.render() : genericTemplate(title), templateId: id };
+}
+
+/** 兼容入口：返回多文件产物的运行时快照。 */
+export function generateDemoHtml(prompt: string): { html: string; templateId: string } {
+  const { files, templateId } = generateDemoFiles(prompt);
+  return { html: bundleFiles(files), templateId };
 }
