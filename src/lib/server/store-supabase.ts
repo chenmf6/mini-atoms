@@ -57,13 +57,13 @@ export async function createSupabaseStore(): Promise<Store> {
     async updateMessage(id, patch): Promise<void> {
       await one(db.from('messages').update(patch).eq('id', id).select().single());
     },
-    async addActivity(messageId, step, label, detail = null): Promise<ActivityEvent> {
-      return one<ActivityEvent>(db.from('activity_events').insert({ message_id: messageId, step, label, detail }).select().single());
+    async addActivity(messageId, step, label, detail = null, type = 'action', status = null): Promise<ActivityEvent> {
+      return one<ActivityEvent>(db.from('activity_events').insert({ message_id: messageId, step, label, detail, type, status }).select().single());
     },
-    async addVersion(projectId, title, html, prompt): Promise<ArtifactVersion> {
+    async addVersion(projectId, title, html, prompt, files = null, techStack = null): Promise<ArtifactVersion> {
       const versions = await one<ArtifactVersion[]>(db.from('artifact_versions').select('version_no').eq('project_id', projectId));
       const versionNo = versions.reduce((m, v) => Math.max(m, v.version_no), 0) + 1;
-      const version = await one<ArtifactVersion>(db.from('artifact_versions').insert({ project_id: projectId, version_no: versionNo, title, html, prompt }).select().single());
+      const version = await one<ArtifactVersion>(db.from('artifact_versions').insert({ project_id: projectId, version_no: versionNo, title, html, files, tech_stack: techStack, prompt }).select().single());
       await db.from('projects').update({ current_version_id: version.id, updated_at: new Date().toISOString() }).eq('id', projectId);
       return version;
     },

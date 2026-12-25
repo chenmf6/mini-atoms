@@ -6,6 +6,9 @@ import { slugify, isValidSlug, uniqueSlug } from '../src/lib/core/slug.ts';
 import { generateDemoHtml, matchTemplateId } from '../src/lib/core/demo.ts';
 import { buildPlan, projectTitle, versionTitle } from '../src/lib/core/planner.ts';
 import { buildUserPrompt, SYSTEM_PROMPT } from '../src/lib/core/prompt.ts';
+import {
+  normalizePath, parseArtifactFiles, serializeFiles, bundleFiles, inferTechStack, imageByteSize,
+} from '../src/lib/core/bundle.ts';
 
 test('extractHtml: 提取 ```html 代码块', () => {
   const raw = 'Sure!\n```html\n<!DOCTYPE html><html><body><div>hi</div></body></html>\n```\nDone.';
@@ -100,4 +103,52 @@ test('planner / prompt: 规划步骤与上下文组装', () => {
   assert.match(SYSTEM_PROMPT, /localStorage/);
   assert.match(buildUserPrompt('加个按钮', '<html></html>'), /Existing application HTML/);
   assert.doesNotMatch(buildUserPrompt('新建应用'), /Existing application HTML/);
+});
+
+test('bundle: normalizePath 归一化并拒绝路径穿越', () => {
+  assert.equal(normalizePath('./styles/main.css'), 'styles/main.css');
+  assert.equal(normalizePath('  js/app.js  '), 'js/app.js');
+  assert.equal(normalizePath('../secret.txt'), null);
+  assert.equal(normalizePath('/etc/passwd'), null);
+  assert.equal(normalizePath('a/../../b'), null);
+});
+
+test('bundle: parseArtifactFiles 解析多文件并识别图片', () => {
+  const raw = [
+    'Here is the app:',
+    '<FILE path="./index.html">\n<!DOCTYPE html><html><body>hi</body></html>\n</FILE>',
+    '<FILE path="assets/logo.png">\n' + 'data:image/png;base64,iVBORw0KGgo=\n</FILE>',
+    '<FILE path="../evil.txt">\nblocked\n</FILE>',
+    '<FILE path="README.md">\n# Demo\n</FILE>',
+  ].join('\n');
+  const files = parseArtifactFiles(raw);
+  assert.equal(files.length, 3);
+  assert.equal(files[0].path, 'index.html');
+  assert.equal(files[0].type, 'text');
+  assert.equal(files[1].path, 'assets/logo.png');
+  assert.equal(files[1].type, 'image');
+  assert.deepEqual(files.map((f) => f.path), ['index.html', 'assets/logo.png', 'README.md']);
+  assert.match(serializeFiles(files), /<FILE path="index.html">/);
+});
+
+test('bundle: bundleFiles 内联 CSS/JS 与图片 data URL，输出通过 validateArtifact', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+  const files = [
+    { path: 'index.html', type: 'text' as const, content: '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles/main.css"></head><body><img src="assets/logo.png"><script src="js/app.js"></script></body></html>' },
+    { path: 'styles/main.css', type: 'text' as const, content: 'body{background:url("../assets/logo.png") no-repeat}' },
+    { path: 'js/app.js', type: 'text' as const, content: 'document.body.dataset.ready="1";localStorage.setItem("k","v");' },
+    { path: 'assets/logo.png', type: 'image' as const, content: logo },
+    { path: 'README.md', type: 'text' as const, content: '# Demo App' },
+  ];
+  const html = bundleFiles(files);
+  assert.equal(validateArtifact(html).ok, true, validateArtifact(html).reason);
+  assert.doesNotMatch(html, /<link\b[^>]*stylesheet/i);
+  assert.doesNotMatch(html, /<script\b[^>]*src=/i);
+  assert.match(html, /<style>/);
+  assert.match(html, /document\.body\.dataset\.ready/);
+  assert.ok(html.includes(logo), '图片应替换为 data URL');
+  assert.doesNotMatch(html, /src="assets\/logo\.png"/);
+  assert.doesNotMatch(html, /url\("\.\.\/assets\/logo\.png"\)/);
+  assert.deepEqual(inferTechStack(files).sort(), ['Assets', 'CSS', 'HTML', 'JavaScript', 'Markdown']);
+  assert.ok(imageByteSize(logo) > 0);
 });

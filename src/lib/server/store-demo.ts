@@ -103,20 +103,20 @@ export function createDemoStore(): Store {
         await writeDB(db);
       });
     },
-    async addActivity(messageId, step, label, detail = null) {
+    async addActivity(messageId, step, label, detail = null, type = 'action', status = null) {
       return withLock(async () => {
         const db = await readDB();
-        const evt: ActivityEvent = { id: randomUUID(), message_id: messageId, step, label, detail, created_at: now() };
+        const evt: ActivityEvent = { id: randomUUID(), message_id: messageId, step, label, detail, type, status, created_at: now() };
         db.activities.push(evt);
         await writeDB(db);
         return evt;
       });
     },
-    async addVersion(projectId, title, html, prompt) {
+    async addVersion(projectId, title, html, prompt, files = null, techStack = null) {
       return withLock(async () => {
         const db = await readDB();
         const versionNo = db.versions.filter((v) => v.project_id === projectId).reduce((m, v) => Math.max(m, v.version_no), 0) + 1;
-        const version: ArtifactVersion = { id: randomUUID(), project_id: projectId, version_no: versionNo, title, html, prompt, created_at: now() };
+        const version: ArtifactVersion = { id: randomUUID(), project_id: projectId, version_no: versionNo, title, html, files, tech_stack: techStack, prompt, created_at: now() };
         db.versions.push(version);
         const p = db.projects.find((x) => x.id === projectId);
         if (p) { p.current_version_id = version.id; p.updated_at = now(); }
