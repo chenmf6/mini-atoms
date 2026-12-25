@@ -14,6 +14,11 @@ export async function* streamLLM(messages: LLMMessage[]): AsyncGenerator<string>
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 120_000);
+  const startedAt = Date.now();
+  const tag = `[llm] ${model} @ ${base}`;
+  console.log(`${tag} 请求开始 (messages=${messages.length})`);
+  let bytes = 0;
+  let firstChunkAt = 0;
   try {
     const res = await fetch(url, {
       method: 'POST',
@@ -23,6 +28,7 @@ export async function* streamLLM(messages: LLMMessage[]): AsyncGenerator<string>
     });
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');
+      console.error(`${tag} 失败 HTTP ${res.status}: ${text.slice(0, 200)}`);
       throw new Error(`LLM HTTP ${res.status}: ${text.slice(0, 300)}`);
     }
 
@@ -43,10 +49,21 @@ export async function* streamLLM(messages: LLMMessage[]): AsyncGenerator<string>
         try {
           const json = JSON.parse(payload);
           const chunk = json.choices?.[0]?.delta?.content;
-          if (typeof chunk === 'string' && chunk) yield chunk;
+          if (typeof chunk === 'string' && chunk) {
+            if (!firstChunkAt) {
+              firstChunkAt = Date.now();
+              console.log(`${tag} 首字 ${firstChunkAt - startedAt}ms`);
+            }
+            bytes += chunk.length;
+            yield chunk;
+          }
         } catch { /* 忽略非 JSON 心跳行 */ }
       }
     }
+    console.log(`${tag} 完成 ${Date.now() - startedAt}ms, 输出 ${bytes} chars`);
+  } catch (err: any) {
+    console.error(`${tag} 异常 ${Date.now() - startedAt}ms: ${err?.name === 'AbortError' ? '超时 120s 中止' : err?.message || err}`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
