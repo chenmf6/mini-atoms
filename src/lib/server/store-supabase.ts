@@ -48,6 +48,9 @@ export async function createSupabaseStore(): Promise<Store> {
     async addMessage(projectId, role: Role, content, stage = null): Promise<Message> {
       return one<Message>(db.from('messages').insert({ project_id: projectId, role, content, stage }).select().single());
     },
+    async updateMessage(id, patch): Promise<void> {
+      await one(db.from('messages').update(patch).eq('id', id).select().single());
+    },
     async addActivity(messageId, step, label, detail = null): Promise<ActivityEvent> {
       return one<ActivityEvent>(db.from('activity_events').insert({ message_id: messageId, step, label, detail }).select().single());
     },

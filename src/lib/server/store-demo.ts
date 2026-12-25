@@ -11,8 +11,8 @@ interface DemoDB {
   activities: ActivityEvent[];
 }
 
-const DATA_DIR = path.join(process.cwd(), 'demo-data');
-const DATA_FILE = path.join(DATA_DIR, 'db.json');
+const DATA_DIR = () => path.join(process.cwd(), 'demo-data');
+const DATA_FILE = () => path.join(DATA_DIR(), 'db.json');
 const EMPTY: DemoDB = { projects: [], messages: [], versions: [], activities: [] };
 
 let writeQueue: Promise<unknown> = Promise.resolve();
@@ -24,7 +24,7 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
 
 async function readDB(): Promise<DemoDB> {
   try {
-    const raw = await readFile(DATA_FILE, 'utf8');
+    const raw = await readFile(DATA_FILE(), 'utf8');
     const parsed = JSON.parse(raw);
     return { ...EMPTY, ...parsed };
   } catch {
@@ -33,8 +33,8 @@ async function readDB(): Promise<DemoDB> {
 }
 
 async function writeDB(db: DemoDB): Promise<void> {
-  await mkdir(DATA_DIR, { recursive: true });
-  await writeFile(DATA_FILE, JSON.stringify(db, null, 2), 'utf8');
+  await mkdir(DATA_DIR(), { recursive: true });
+  await writeFile(DATA_FILE(), JSON.stringify(db, null, 2), 'utf8');
 }
 
 const now = () => new Date().toISOString();
@@ -91,6 +91,16 @@ export function createDemoStore(): Store {
         if (p) p.updated_at = now();
         await writeDB(db);
         return msg;
+      });
+    },
+    async updateMessage(id, patch) {
+      return withLock(async () => {
+        const db = await readDB();
+        const m = db.messages.find((x) => x.id === id);
+        if (!m) return;
+        if (patch.content !== undefined) m.content = patch.content;
+        if (patch.stage !== undefined) m.stage = patch.stage;
+        await writeDB(db);
       });
     },
     async addActivity(messageId, step, label, detail = null) {

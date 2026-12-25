@@ -7,6 +7,7 @@ export interface Store {
   getSnapshot(id: string): Promise<ProjectSnapshot | null>;
   getPublishedBySlug(slug: string): Promise<{ project: Project; version: ArtifactVersion } | null>;
   addMessage(projectId: string, role: Role, content: string, stage?: string | null): Promise<Message>;
+  updateMessage(id: string, patch: { content?: string; stage?: string | null }): Promise<void>;
   addActivity(messageId: string, step: number, label: string, detail?: string | null): Promise<ActivityEvent>;
   addVersion(projectId: string, title: string, html: string, prompt: string): Promise<ArtifactVersion>;
   listVersions(projectId: string): Promise<ArtifactVersion[]>;

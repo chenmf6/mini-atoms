@@ -35,6 +35,7 @@ export async function* runGenerate({ store, projectId, prompt, mode }: GenerateP
   if (mode === 'plan') {
     const brief = plan.map((p) => `${p.step}. ${p.label} — ${p.detail}`).join('\n');
     await store.addActivity(assistantMsg.id, plan.length + 1, 'Mike 输出 Plan，等待确认构建', brief);
+    await store.updateMessage(assistantMsg.id, { content: brief, stage: 'plan' });
     yield { event: 'done', data: { mode: 'plan', steps: plan.length } };
     return;
   }
@@ -71,6 +72,7 @@ export async function* runGenerate({ store, projectId, prompt, mode }: GenerateP
   }
 
   const version = await store.addVersion(projectId, versionTitle(prompt, snapshot.versions.length + 1), html, prompt);
+  await store.updateMessage(assistantMsg.id, { content: `已交付 ${version.title}`, stage: version.id });
   await store.addActivity(assistantMsg.id, plan.length + 1, `已交付 ${version.title}`, 'HTML 完整性与沙箱约束校验通过');
   yield { event: 'version', data: { versionId: version.id, versionNo: version.version_no, title: version.title, html } };
   yield { event: 'done', data: { mode: 'build', versionId: version.id, versionNo: version.version_no } };
