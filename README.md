@@ -28,6 +28,7 @@
 - [x] 一键测试：核心单测 + 端到端脚本，输出 `logs/`
 - [x] 多视图工作台（6 视图）：Preview / Overview / Code / Assets / Terminal / Planner，同源派生自 `files[]` 与 `activity_events`
 - [x] 多文件产物模型：`artifact_versions.files`（jsonb）+ `bundleFiles()` 内联拼接，保留 `html` 运行时快照向后兼容
+- [x] 项目管理工作台 `/my-projects`：卡片 `…` 菜单（Open in Browser / Remix / Copy Link / Publish·Unpublish / Delete）+ 星标收藏
 - [ ] 未做（范围控制）：登录注册、队列重排、中断续跑、元素点选、Race Mode 双模型赛马、自定义域名、需打包器的工程形态
 
 ## 快速开始
@@ -56,8 +57,8 @@ bash scripts/test.sh --e2e      # 一键全部
 src/lib/core/       零第三方依赖纯逻辑（html / bundle / sse / slug / demo / planner / prompt / types）
 src/lib/server/     数据层（demo / supabase 双后端）、LLM 流式客户端、Agent 编排
 src/app/api/        projects / generate / rollback / publish / gallery
-src/app/            Home、工作台、公开画廊
-src/components/     Sidebar / Composer / HomeCreate / WorkspaceClient / CopyLink
+src/app/            Home、工作台、my-projects、公开画廊
+src/components/     Sidebar / Composer / HomeCreate / WorkspaceClient / WorkspaceViews / ProjectsClient
 scripts/            test.sh、e2e.mjs
 tests/              核心单测（node --experimental-strip-types --test）
 supabase/migrations/ 001_init.sql、002_workspace_views.sql
