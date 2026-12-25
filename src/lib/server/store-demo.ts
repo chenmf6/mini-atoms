@@ -151,6 +151,18 @@ export function createDemoStore(): Store {
         return p;
       });
     },
+    async unpublish(projectId) {
+      return withLock(async () => {
+        const db = await readDB();
+        const p = db.projects.find((x) => x.id === projectId);
+        if (!p) return null;
+        p.published_slug = null;
+        p.published_version_id = null;
+        p.updated_at = now();
+        await writeDB(db);
+        return p;
+      });
+    },
     async deleteProject(id) {
       return withLock(async () => {
         const db = await readDB();

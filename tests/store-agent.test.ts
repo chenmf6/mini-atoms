@@ -42,6 +42,11 @@ test('demo store: 完整 CRUD 与发布链路', async () => {
   const pub = await store.getPublishedBySlug('test-todo-app');
   assert.equal(pub?.version.id, v1.id);
 
+  await store.unpublish(p.id);
+  assert.equal(await store.getPublishedBySlug('test-todo-app'), null);
+  assert.equal((await store.getProject(p.id))?.published_slug, null);
+  await store.publish(p.id, 'test-todo-app', v1.id);
+
   const snap = await store.getSnapshot(p.id);
   assert.equal(snap?.activities.length, 1);
   assert.equal(snap?.project.current_version_id, v1.id);

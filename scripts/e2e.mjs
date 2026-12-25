@@ -165,6 +165,18 @@ try {
     return 'API + Page OK';
   });
 
+  await step('9. 取消发布后公开链接失效', async () => {
+    const { res, json } = await getJson(`/api/projects/${projectId}/publish`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ unpublish: true }),
+    });
+    assert(res.ok && json.slug === null, '取消发布失败');
+    const api = await getJson(`/api/gallery/${slug}`);
+    assert(api.res.status === 404, `取消发布后画廊仍可访问 HTTP ${api.res.status}`);
+    const snap = await getJson(`/api/projects/${projectId}`);
+    assert(snap.json.project.published_slug === null, 'published_slug 未清空');
+    return 'unpublished';
+  });
+
   log('E2E ALL PASS');
 } catch (err) {
   log(`E2E ABORTED: ${err.message}`);

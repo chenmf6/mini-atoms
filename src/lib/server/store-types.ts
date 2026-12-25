@@ -22,5 +22,6 @@ export interface Store {
   listVersions(projectId: string): Promise<ArtifactVersion[]>;
   setCurrentVersion(projectId: string, versionId: string): Promise<void>;
   publish(projectId: string, slug: string, versionId: string): Promise<Project | null>;
+  unpublish(projectId: string): Promise<Project | null>;
   deleteProject(id: string): Promise<void>;
 }

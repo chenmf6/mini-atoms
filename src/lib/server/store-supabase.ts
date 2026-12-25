@@ -76,6 +76,9 @@ export async function createSupabaseStore(): Promise<Store> {
     async publish(projectId, slug, versionId): Promise<Project | null> {
       return one<Project | null>(db.from('projects').update({ published_slug: slug, published_version_id: versionId, updated_at: new Date().toISOString() }).eq('id', projectId).select().single());
     },
+    async unpublish(projectId): Promise<Project | null> {
+      return one<Project | null>(db.from('projects').update({ published_slug: null, published_version_id: null, updated_at: new Date().toISOString() }).eq('id', projectId).select().single());
+    },
     async deleteProject(id): Promise<void> {
       await one(db.from('projects').delete().eq('id', id).select().single());
     },

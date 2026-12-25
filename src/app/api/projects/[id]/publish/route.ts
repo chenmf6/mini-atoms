@@ -8,6 +8,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const store = await getStore();
+  if (body?.unpublish === true) {
+    const project = await store.unpublish(id);
+    if (!project) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
+    return NextResponse.json({ ok: true, slug: null, project });
+  }
   const snapshot = await store.getSnapshot(id);
   if (!snapshot) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
 
