@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getStore } from '@/lib/server/store';
 import { CopyLink } from '@/components/CopyLink';
+import { PreviewFrame } from '@/components/PreviewFrame';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,11 +22,10 @@ export default async function GalleryPage({ params }: { params: Promise<{ slug: 
         <Link href="/" className="btn !py-1.5 !text-xs">自己构建一个</Link>
       </header>
       <main className="flex-1 p-3 bg-[#f4f4f1]">
-        <iframe
+        <PreviewFrame
+          html={found.version.html}
+          namespace={`gallery-${slug}`}
           title={found.project.title}
-          srcDoc={found.version.html}
-          sandbox="allow-scripts allow-forms allow-modals"
-          className="w-full h-full bg-white rounded-xl border border-[#e8e8e4]"
         />
       </main>
     </div>

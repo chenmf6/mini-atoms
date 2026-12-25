@@ -7,8 +7,12 @@ import {
 } from 'lucide-react';
 import { Composer } from './Composer';
 import { Sidebar } from './Sidebar';
+import { PreviewFrame } from './PreviewFrame';
 import { createSSEParser } from '@/lib/core/sse';
 import type { Project, ProjectSnapshot, Message, ArtifactVersion, ActivityEvent, PlanStep, GenerateMode } from '@/lib/core/types';
+
+// StrictMode 重挂载会重置组件 ref，用模块级集合按项目去重，避免自动提交重复触发。
+const autoFiredProjects = new Set<string>();
 
 export function WorkspaceClient({
   initial,
@@ -31,7 +35,7 @@ export function WorkspaceClient({
   const [previewKey, setPreviewKey] = useState(0);
   const [showVersions, setShowVersions] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const autoFired = useRef(false);
+  const streamingRef = useRef(false);
 
   const versions = snapshot.versions;
   const currentVersion =
@@ -44,7 +48,8 @@ export function WorkspaceClient({
   };
 
   const generate = async (prompt: string, mode: GenerateMode) => {
-    if (streaming) return;
+    if (streaming || streamingRef.current) return;
+    streamingRef.current = true;
     setStreaming(true);
     setError('');
     setLiveSteps([]);
@@ -80,6 +85,7 @@ export function WorkspaceClient({
     } catch (e: any) {
       setError(e.message || '请求失败');
     } finally {
+      streamingRef.current = false;
       setStreaming(false);
       setLiveSteps([]);
       setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
@@ -87,8 +93,17 @@ export function WorkspaceClient({
   };
 
   useEffect(() => {
-    if (autoPrompt && !autoFired.current) {
-      autoFired.current = true;
+    const key = initial.project.id;
+    // 立刻清理 URL 上的 auto 参数，避免刷新页面重复触发自动生成
+    if (autoPrompt && window.location.search.includes('auto=1')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('auto');
+      url.searchParams.delete('prompt');
+      url.searchParams.delete('mode');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+    if (autoPrompt && !autoFiredProjects.has(key)) {
+      autoFiredProjects.add(key);
       generate(autoPrompt, autoMode);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -278,12 +293,11 @@ export function WorkspaceClient({
             </div>
             <div className="flex-1 p-3">
               {currentVersion ? (
-                <iframe
-                  key={previewKey}
+                <PreviewFrame
+                  key={`${previewKey}-${currentVersion.id}`}
+                  html={currentVersion.html}
+                  namespace={`project-${initial.project.id}`}
                   title="应用预览"
-                  srcDoc={currentVersion.html}
-                  sandbox="allow-scripts allow-forms allow-modals"
-                  className="w-full h-full bg-white rounded-xl border border-[#e8e8e4]"
                 />
               ) : (
                 <div className="h-full grid place-items-center text-sm text-[#9a9aa4]">

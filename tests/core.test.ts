@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractHtml, validateArtifact, isHtmlLike } from '../src/lib/core/html.ts';
+import { extractHtml, validateArtifact, isHtmlLike, injectStorageShim } from '../src/lib/core/html.ts';
 import { encodeSSE, parseSSE } from '../src/lib/core/sse.ts';
 import { slugify, isValidSlug, uniqueSlug } from '../src/lib/core/slug.ts';
 import { generateDemoHtml, matchTemplateId } from '../src/lib/core/demo.ts';
@@ -76,6 +76,18 @@ test('demo: 所有关键词模板均产出完整、可交互、持久化的 HTML
     assert.match(html, /localStorage/, `${expected} 缺少持久化`);
     assert.match(html, /addEventListener|onclick|function render/, `${expected} 缺少交互`);
   }
+});
+
+test('injectStorageShim: 注入代理且转义种子中的 </script>', () => {
+  const html = '<!DOCTYPE html><html><head><title>t</title></head><body><div>hi</div></body></html>';
+  const out = injectStorageShim(html, { 'mini_atoms_todos': '</script><evil>' });
+  assert.match(out, /__atoms_storage/);
+  assert.match(out, /Object\.defineProperty\(window,'localStorage'/);
+  assert.doesNotMatch(out, /<\/script><evil>/);
+  assert.match(out, /\\u003c\/script/);
+  assert.ok(out.indexOf('__atoms_storage') < out.indexOf('<title>'), 'shim 应注入在 head 前部');
+  assert.match(injectStorageShim(html, {}, true), /var silent=true/);
+  assert.match(injectStorageShim(html, {}, false), /var silent=false/);
 });
 
 test('planner / prompt: 规划步骤与上下文组装', () => {

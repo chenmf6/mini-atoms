@@ -42,6 +42,22 @@ export function isHtmlLike(s: string): boolean {
   return /<!doctype\s+html|<html[\s>]/i.test(s) && /<body[\s>]|<div[\s>]|<h1[\s>]/i.test(s);
 }
 
+/**
+ * 为严格沙箱 iframe 注入 localStorage 代理 shim。
+ * opaque origin 下原生 localStorage 不可用；shim 在内存同步读写，
+ * 并通过 postMessage 把状态持久化到父页面（按 namespace 隔离）。
+ */
+export function injectStorageShim(html: string, seed: Record<string, string> = {}, silent = false): string {
+  const safeSeed = JSON.stringify(seed).replace(/</g, '\\u003c');
+  const shim = `<script>(function(){var cache=${safeSeed};var silent=${silent ? 'true' : 'false'};function save(){if(silent)return;try{parent.postMessage({__atoms_storage:true,data:cache},'*')}catch(e){}}Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:function(k){return Object.prototype.hasOwnProperty.call(cache,k)?String(cache[k]):null},setItem:function(k,v){cache[String(k)]=String(v);save()},removeItem:function(k){delete cache[String(k)];save()},clear:function(){cache={};save()},key:function(i){return Object.keys(cache)[i]||null},get length(){return Object.keys(cache).length}}});})();<\/script>`;
+  const headIdx = html.search(/<head[^>]*>/i);
+  if (headIdx >= 0) {
+    const insertAt = headIdx + html.slice(headIdx).match(/<head[^>]*>/i)![0].length;
+    return html.slice(0, insertAt) + shim + html.slice(insertAt);
+  }
+  return html.replace(/(<!doctype[^>]*>)/i, '$1' + shim);
+}
+
 /** 校验生成物是否满足沙箱安全与可交互要求。 */
 export function validateArtifact(html: string): { ok: boolean; reason?: string } {
   if (!html || !isHtmlLike(html)) return { ok: false, reason: '非完整 HTML 文档' };

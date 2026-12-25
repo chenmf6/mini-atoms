@@ -5,17 +5,20 @@ type Db = any;
 
 /** 动态构造，避免 DEMO 模式下加载 supabase-js。 */
 export async function createSupabaseStore(): Promise<Store> {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('DATA_BACKEND=supabase 需要 SUPABASE_URL 与 SUPABASE_SERVICE_ROLE_KEY');
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('DATA_BACKEND=supabase 需要 SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL 与 SUPABASE_SERVICE_ROLE_KEY/NEXT_PUBLIC_SUPABASE_ANON_KEY');
   const { createClient } = await import('@supabase/supabase-js');
   const db = createClient(url, key, { auth: { persistSession: false } });
 
-  const one = async <T>(p: Promise<{ data: any; error: any }>): Promise<T> => {
+  const one = async <T>(p: PromiseLike<{ data: any; error: any }>): Promise<T> => {
     const { data, error } = await p;
     if (error) throw new Error(`Supabase: ${error.message}`);
     return data as T;
   };
+
+  const getProject = (id: string): Promise<Project | null> =>
+    one<Project | null>(db.from('projects').select('*').eq('id', id).maybeSingle());
 
   return {
     async createProject(title, prompt): Promise<Project> {
@@ -24,11 +27,9 @@ export async function createSupabaseStore(): Promise<Store> {
     async listProjects(): Promise<Project[]> {
       return one<Project[]>(db.from('projects').select('*').order('updated_at', { ascending: false }));
     },
-    async getProject(id): Promise<Project | null> {
-      return one<Project | null>(db.from('projects').select('*').eq('id', id).maybeSingle());
-    },
+    getProject,
     async getSnapshot(id): Promise<ProjectSnapshot | null> {
-      const project = await this.getProject(id);
+      const project = await getProject(id);
       if (!project) return null;
       const [messages, versions] = await Promise.all([
         one<Message[]>(db.from('messages').select('*').eq('project_id', id).order('created_at', { ascending: true })),
