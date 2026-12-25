@@ -51,6 +51,37 @@ export function serializeFiles(files: ArtifactFile[]): string {
     .join('\n');
 }
 
+/**
+ * 增量合并：模型迭代时只输出被修改的文件（patch），与当前版本按 path 合并。
+ * patch 覆盖同 path 文件、新 path 追加、未提及的文件原样保留；
+ * 模型若仍全量输出，合并退化为逐文件替换（与全量结果一致，天然兼容）。
+ * 不支持删除文件（产物模型无此需求）；路径经 normalizePath 归一化。
+ */
+export function mergeArtifactFiles(current: ArtifactFile[], patch: ArtifactFile[]): ArtifactFile[] {
+  // patch 按归一化 path 建索引，并修正对象上的 path（如 './js/app.js' → 'js/app.js'）
+  const patchMap = new Map<string, ArtifactFile>();
+  for (const f of patch) {
+    const p = normalizePath(f.path);
+    if (p && !patchMap.has(p)) patchMap.set(p, { ...f, path: p });
+  }
+  const merged: ArtifactFile[] = [];
+  const consumed = new Set<string>();
+  for (const f of current) {
+    const p = normalizePath(f.path);
+    const next = p ? patchMap.get(p) : undefined;
+    if (next) {
+      consumed.add(p!);
+      merged.push(next);
+    } else {
+      merged.push(f);
+    }
+  }
+  for (const [p, f] of patchMap) {
+    if (!consumed.has(p)) merged.push(f);
+  }
+  return merged;
+}
+
 /** 按文件扩展名推断 Overview 技术栈标签。 */
 export function inferTechStack(files: ArtifactFile[]): string[] {
   const tags = new Set<string>();

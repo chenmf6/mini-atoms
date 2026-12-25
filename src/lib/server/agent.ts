@@ -3,7 +3,7 @@ import type { GenerateMode, SSEMessage, ArtifactFile } from '../core/types.ts';
 import { buildPlan, versionTitle } from '../core/planner.ts';
 import { buildUserPrompt, SYSTEM_PROMPT } from '../core/prompt.ts';
 import { extractHtml, validateArtifact } from '../core/html.ts';
-import { bundleFiles, inferTechStack, parseArtifactFiles, serializeFiles } from '../core/bundle.ts';
+import { bundleFiles, inferTechStack, mergeArtifactFiles, parseArtifactFiles, serializeFiles } from '../core/bundle.ts';
 import { generateDemoFiles } from '../core/demo.ts';
 import { streamLLM } from './llm.ts';
 
@@ -49,6 +49,7 @@ export async function* runGenerate({ store, projectId, prompt, mode }: GenerateP
 
   let fullText = '';
   let files: ArtifactFile[] = [];
+  let incremental: { written: number; total: number } | null = null;
   try {
     if (demoMode) {
       const generated = generateDemoFiles(prompt);
@@ -74,6 +75,13 @@ export async function* runGenerate({ store, projectId, prompt, mode }: GenerateP
         const html = extractHtml(fullText);
         if (html) files = [{ path: 'index.html', content: html, type: 'text' }];
       }
+      // 增量输出：迭代时模型只返回被修改的文件，与当前版本按 path 合并；
+      // 模型若仍全量输出，合并退化为逐文件替换（与全量结果一致）
+      if (isIteration && currentFiles && files.length) {
+        const written = files.length;
+        files = mergeArtifactFiles(currentFiles, files);
+        incremental = { written, total: files.length };
+      }
     }
   } catch (err: any) {
     yield { event: 'error', data: { message: err?.message || '生成失败' } };
@@ -91,6 +99,13 @@ export async function* runGenerate({ store, projectId, prompt, mode }: GenerateP
   let step = plan.length + 1;
   for (const f of files) {
     await store.addActivity(assistantMsg.id, step++, `写入 ${f.path}`, `${f.content.length} bytes`, 'file_write', 'done');
+  }
+  if (incremental) {
+    await store.addActivity(
+      assistantMsg.id, step++, '增量合并',
+      `模型输出 ${incremental.written} 个变更文件，保留 ${incremental.total - incremental.written} 个未变更文件`,
+      'command', 'done',
+    );
   }
   await store.addActivity(assistantMsg.id, step++, '内联拼接与沙箱校验', 'CSS/JS 内联、图片转 data URL，通过 HTML 完整性与沙箱约束校验', 'command', 'done');
 

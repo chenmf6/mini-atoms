@@ -7,7 +7,7 @@ import { generateDemoHtml, generateDemoFiles, matchTemplateId } from '../src/lib
 import { buildPlan, projectTitle, versionTitle } from '../src/lib/core/planner.ts';
 import { buildUserPrompt, SYSTEM_PROMPT } from '../src/lib/core/prompt.ts';
 import {
-  normalizePath, parseArtifactFiles, serializeFiles, bundleFiles, inferTechStack, imageByteSize,
+  normalizePath, parseArtifactFiles, serializeFiles, bundleFiles, inferTechStack, imageByteSize, mergeArtifactFiles,
 } from '../src/lib/core/bundle.ts';
 
 test('extractHtml: 提取 ```html 代码块', () => {
@@ -164,4 +164,36 @@ test('demo: 全部模板产出多文件集合且 bundleFiles 与 generateDemoHtm
     assert.equal(validateArtifact(bundled).ok, true, `bundle failed: ${prompt}`);
     assert.equal(bundled, generateDemoHtml(prompt).html, `html mismatch: ${prompt}`);
   }
+});
+
+test('bundle: mergeArtifactFiles 增量合并（覆盖/追加/保留/全量替换）', () => {
+  const current = [
+    { path: 'index.html', type: 'text' as const, content: 'HTML-v1' },
+    { path: 'styles/main.css', type: 'text' as const, content: 'CSS-v1' },
+    { path: 'js/app.js', type: 'text' as const, content: 'JS-v1' },
+  ];
+  // 1. 覆盖 + 保留：只改 CSS
+  const merged = mergeArtifactFiles(current, [{ path: 'styles/main.css', type: 'text', content: 'CSS-v2' }]);
+  assert.deepEqual(merged.map((f) => f.content), ['HTML-v1', 'CSS-v2', 'JS-v1']);
+  // 2. 追加新文件
+  const added = mergeArtifactFiles(current, [{ path: 'js/extra.js', type: 'text', content: 'EXTRA' }]);
+  assert.equal(added.length, 4);
+  assert.ok(added.some((f) => f.path === 'js/extra.js'));
+  // 3. 全量替换（模型不守约时退化为逐文件替换）
+  const full = mergeArtifactFiles(current, [
+    { path: 'index.html', type: 'text', content: 'HTML-v2' },
+    { path: 'styles/main.css', type: 'text', content: 'CSS-v2' },
+    { path: 'js/app.js', type: 'text', content: 'JS-v2' },
+  ]);
+  assert.deepEqual(full.map((f) => f.content), ['HTML-v2', 'CSS-v2', 'JS-v2']);
+  // 4. 空 patch 返回等价副本；路径归一化（./ 前缀）也能命中
+  assert.deepEqual(mergeArtifactFiles(current, []), current);
+  const norm = mergeArtifactFiles(current, [{ path: './js/app.js', type: 'text', content: 'JS-norm' }]);
+  assert.equal(norm.find((f) => f.path === 'js/app.js')?.content, 'JS-norm');
+});
+
+test('prompt: 迭代契约要求增量输出', () => {
+  assert.match(buildUserPrompt('改主题色', '<FILE path="index.html">\n...</FILE>'), /ONLY the <FILE path="..."> blocks that need to change/);
+  assert.doesNotMatch(buildUserPrompt('改主题色', '<FILE path="index.html">\n...</FILE>'), /COMPLETE updated set/);
+  assert.match(SYSTEM_PROMPT, /incremental update request, output ONLY the files that need modification/);
 });
