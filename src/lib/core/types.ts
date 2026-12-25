@@ -7,6 +7,7 @@ export interface Project {
   prompt: string;
   published_slug: string | null;
   published_version_id: string | null;
+  current_version_id: string | null;
   created_at: string;
   updated_at: string;
 }

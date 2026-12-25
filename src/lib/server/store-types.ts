@@ -1,0 +1,16 @@
+import type { Project, Message, ArtifactVersion, ActivityEvent, ProjectSnapshot, Role } from '../core/types.ts';
+
+export interface Store {
+  createProject(title: string, prompt: string): Promise<Project>;
+  listProjects(): Promise<Project[]>;
+  getProject(id: string): Promise<Project | null>;
+  getSnapshot(id: string): Promise<ProjectSnapshot | null>;
+  getPublishedBySlug(slug: string): Promise<{ project: Project; version: ArtifactVersion } | null>;
+  addMessage(projectId: string, role: Role, content: string, stage?: string | null): Promise<Message>;
+  addActivity(messageId: string, step: number, label: string, detail?: string | null): Promise<ActivityEvent>;
+  addVersion(projectId: string, title: string, html: string, prompt: string): Promise<ArtifactVersion>;
+  listVersions(projectId: string): Promise<ArtifactVersion[]>;
+  setCurrentVersion(projectId: string, versionId: string): Promise<void>;
+  publish(projectId: string, slug: string, versionId: string): Promise<Project | null>;
+  deleteProject(id: string): Promise<void>;
+}
