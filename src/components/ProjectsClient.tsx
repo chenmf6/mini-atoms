@@ -137,6 +137,8 @@ export function ProjectsClient({ projects: initialProjects }: { projects: Projec
       });
       setConfirmDelete(null);
       setToast('已删除项目');
+      // Sidebar 的 recents 来自服务端组件快照，触发 router.refresh() 让其同步最新列表
+      router.refresh();
     } catch (e: any) {
       setToast(e?.message || '删除失败');
     } finally {
