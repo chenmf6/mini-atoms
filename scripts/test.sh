@@ -24,12 +24,13 @@ else
 fi
 
 echo
-echo "--- [2] static syntax check (.mjs / .cjs scripts) ---"
-if node --check scripts/e2e.mjs 2>/dev/null; then
-  echo "RESULT: scripts syntax PASS"
-else
-  echo "RESULT: scripts syntax SKIP/FAIL (e2e.mjs may not exist yet)"
-fi
+echo "--- [2] static syntax check (.mjs scripts) ---"
+SYN_OK=1
+for f in scripts/*.mjs; do
+  [ -f "$f" ] || continue
+  if node --check "$f"; then :; else echo "SYNTAX FAIL: $f"; SYN_OK=0; fi
+done
+if [ "$SYN_OK" = 1 ]; then echo "RESULT: scripts syntax PASS"; else echo "RESULT: scripts syntax FAIL"; FAIL=1; fi
 
 if [ -d node_modules ]; then
   echo
