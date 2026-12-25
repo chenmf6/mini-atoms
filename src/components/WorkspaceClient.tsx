@@ -12,6 +12,7 @@ import { createSSEParser } from '@/lib/core/sse';
 import type { Project, ProjectSnapshot, Message, ArtifactVersion, ActivityEvent, PlanStep, GenerateMode } from '@/lib/core/types';
 
 // StrictMode 重挂载会重置组件 ref，用模块级集合按项目去重，避免自动提交重复触发。
+// 仅当版本成功落库后才视为「完成」并移除，生成中断/失败不锁死项目。
 const autoFiredProjects = new Set<string>();
 
 export function WorkspaceClient({
@@ -41,6 +42,9 @@ export function WorkspaceClient({
   const currentVersion =
     versions.find((v) => v.id === snapshot.project.current_version_id) ||
     versions[versions.length - 1] || null;
+  // 生成中断（如中途刷新）会留下「有 user 请求但无版本」的孤儿项目，提供一键重新生成。
+  const lastUserPrompt = [...snapshot.messages].reverse().find((m) => m.role === 'user')?.content || '';
+  const canRetry = !currentVersion && !streaming && !!lastUserPrompt;
 
   const refresh = async () => {
     const res = await fetch(`/api/projects/${initial.project.id}`, { cache: 'no-store' });
@@ -74,9 +78,11 @@ export function WorkspaceClient({
         for (const ev of events) {
           if (ev.event === 'plan') setLiveSteps((prev) => [...prev, ev.data as PlanStep]);
           else if (ev.event === 'version') {
+            autoFiredProjects.delete(initial.project.id); // 版本已落库，视为完成
             await refresh();
             setPreviewKey((k) => k + 1);
           } else if (ev.event === 'error') {
+            autoFiredProjects.delete(initial.project.id); // 生成失败，允许重试
             setError((ev.data as any)?.message || '生成失败');
           }
         }
@@ -299,11 +305,37 @@ export function WorkspaceClient({
                   namespace={`project-${initial.project.id}`}
                   title="应用预览"
                 />
+              ) : streaming ? (
+                <div className="h-full rounded-xl border border-[#e8e8e4] bg-white p-6 flex flex-col gap-4">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[#425ce1]">
+                    <span className="w-2 h-2 rounded-full bg-[#425ce1] animate-pulse" /> Alex 正在构建预览…
+                  </div>
+                  <div className="h-7 w-1/2 rounded-lg bg-[#eef0fa] animate-pulse" />
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                  </div>
+                  <div className="h-11 rounded-lg bg-[#f3f3f6] animate-pulse" />
+                  <div className="h-24 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                </div>
               ) : (
                 <div className="h-full grid place-items-center text-sm text-[#9a9aa4]">
                   <div className="text-center">
                     <Sparkles size={28} className="mx-auto mb-3 text-[#425ce1]" />
-                    生成的应用将在此处实时预览
+                    {canRetry ? (
+                      <>
+                        <div>生成未完成，可重新生成应用</div>
+                        <button
+                          className="btn btn-primary !py-1.5 !text-xs mt-4"
+                          onClick={() => generate(lastUserPrompt, 'build')}
+                        >
+                          <RefreshCw size={13} /> 重新生成
+                        </button>
+                      </>
+                    ) : (
+                      '生成的应用将在此处实时预览'
+                    )}
                   </div>
                 </div>
               )}
