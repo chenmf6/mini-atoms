@@ -1,9 +1,14 @@
 'use client';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Home, FolderKanban, Sparkles, Clock, Plus } from 'lucide-react';
 import type { Project } from '@/lib/core/types';
 
 export function Sidebar({ projects = [], activeId }: { projects?: Project[]; activeId?: string }) {
+  const pathname = usePathname();
+  const isHome = pathname === '/';
+  const isProjects = pathname === '/my-projects';
+
   return (
     <aside className="w-[210px] shrink-0 border-r border-[#e8e8e4] bg-[#f4f4f1] h-screen flex flex-col p-3">
       <div className="flex items-center gap-2.5 px-2 py-2 mb-4">
@@ -14,12 +19,12 @@ export function Sidebar({ projects = [], activeId }: { projects?: Project[]; act
         </div>
       </div>
 
-      <Link href="/" className="sidebar-link">
+      <Link href="/" className={`sidebar-link ${isHome ? '!bg-[#e4e9ff] !text-[#3149c9] font-medium' : ''}`}>
         <Home size={16} /> Home
       </Link>
-      <div className="sidebar-link mt-0.5">
+      <Link href="/my-projects" className={`sidebar-link mt-0.5 ${isProjects ? '!bg-[#e4e9ff] !text-[#3149c9] font-medium' : ''}`}>
         <FolderKanban size={16} /> 项目 <span className="ml-auto text-xs text-[#9a9aa4]">{projects.length}</span>
-      </div>
+      </Link>
 
       <div className="px-2 mt-5 mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#9a9aa4] flex items-center gap-1">
         <Clock size={12} /> Recents
