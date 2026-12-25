@@ -284,20 +284,26 @@ const genericTemplate = (title: string): ArtifactFile[] => wrapFiles(title, `
 `);
 
 const TEMPLATES: Template[] = [
-  { id: 'todo', keywords: ['待办', '任务清单', 'todo', '清单', 'to-do', '日程'], title: '任务清单', render: todoTemplate },
-  { id: 'ledger', keywords: ['记账', '账单', '预算', '收支', '费用', '财务', 'ledger', 'expense'], title: '记账本', render: ledgerTemplate },
+  // 顺序即同分时的优先级：特异词模板（看板/番茄/计算器）在前，泛词模板（待办/清单）在后，
+  // 避免「做一个看板，卡片可以在待办…」这类 prompt 被泛词抢先。
+  { id: 'kanban', keywords: ['看板', 'kanban', '任务板', 'trello'], title: '任务看板', render: kanbanTemplate },
   { id: 'pomodoro', keywords: ['番茄', '计时', '专注', '倒计时', 'pomodoro', 'timer'], title: '专注番茄钟', render: pomodoroTemplate },
   { id: 'calculator', keywords: ['计算器', '换算', '算数', 'calculator'], title: '计算器', render: calculatorTemplate },
-  { id: 'kanban', keywords: ['看板', 'kanban', '任务板', 'trello'], title: '任务看板', render: kanbanTemplate },
+  { id: 'ledger', keywords: ['记账', '账单', '预算', '收支', '费用', '财务', 'ledger', 'expense'], title: '记账本', render: ledgerTemplate },
   { id: 'landing', keywords: ['落地页', '官网', 'landing', '首页', '作品集', 'portfolio', '宣传', '介绍页'], title: '产品落地页', render: landingTemplate },
+  { id: 'todo', keywords: ['待办', '任务清单', 'todo', '清单', 'to-do', '日程'], title: '任务清单', render: todoTemplate },
 ];
 
 export function matchTemplateId(prompt: string): string {
   const p = (prompt || '').toLowerCase();
+  // 按命中关键词数取最多者：避免「做一个看板，卡片可以在待办…之间流转」
+  // 这类同时命中多个模板的 prompt 被数组顺序靠前的 todo 抢先匹配。
+  let best: { id: string; hits: number } | null = null;
   for (const t of TEMPLATES) {
-    if (t.keywords.some((k) => p.includes(k.toLowerCase()))) return t.id;
+    const hits = t.keywords.filter((k) => p.includes(k.toLowerCase())).length;
+    if (hits > 0 && (!best || hits > best.hits)) best = { id: t.id, hits };
   }
-  return 'generic';
+  return best ? best.id : 'generic';
 }
 
 export function generateDemoFiles(prompt: string): { files: ArtifactFile[]; templateId: string } {
