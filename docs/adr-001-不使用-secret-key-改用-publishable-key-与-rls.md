@@ -10,7 +10,7 @@
 
 初版实现中，服务端数据层 `src/lib/server/store-supabase.ts` 优先读取 `SUPABASE_SERVICE_ROLE_KEY`，并在 `supabase/migrations/001_init.sql` 末尾对 4 张表执行 `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`。其设计意图是「无登录体系，服务端用 service_role 绕过 RLS 统一读写全库」。
 
-但 `.env.local` 实际填充的却是 `sb_publishable_...`（Supabase 新版 publishable key，等价于旧 `anon` key，不具备绕过 RLS 的能力）。这暴露出一个更本质的问题：**这个笔试项目根本不需要 secret key**。
+但 `.env.local` 实际填充的却是 `sb_publishable_...`（Supabase 新版 publishable key，等价于旧 `anon` key，不具备绕过 RLS 的能力）。这暴露出一个更本质的问题：**这个 MVP 根本不需要 secret key**。
 
 ## 2. 决策
 
@@ -40,7 +40,7 @@
 
 对 4 张表全部 `ENABLE ROW LEVEL SECURITY`，并仅为 `anon` 角色声明 `FOR ALL` 策略（`USING (true) WITH CHECK (true)`），表示「公开演示库：anon 可读写全部行」。
 
-**为什么全开策略也要开 RLS？** 因为 RLS 是**显式声明的、可见的权限边界**，可在 `pg_policies` 里查到、可审计、可一键收敛；而关闭 RLS 时，数据库层没有可声明、可核验的访问控制，权限完全由密钥的持有范围决定。对无登录的笔试项目，四表全开 RLS + 全开策略是最简且规范的做法，README 也据此写明「已启用 RLS 并按最小必要原则配置策略」。
+**为什么全开策略也要开 RLS？** 因为 RLS 是**显式声明的、可见的权限边界**，可在 `pg_policies` 里查到、可审计、可一键收敛；而关闭 RLS 时，数据库层没有可声明、可核验的访问控制，权限完全由密钥的持有范围决定。对无登录的 MVP，四表全开 RLS + 全开策略是最简且规范的做法，README 也据此写明「已启用 RLS 并按最小必要原则配置策略」。
 
 ```sql
 alter table projects          enable row level security;
@@ -87,7 +87,7 @@ psql "$SUPABASE_URL" -c "select tablename, policyname, roles, cmd from pg_polici
 
 ## 6. 安全边界与后续演进（诚实声明）
 
-- **当前不是多租户隔离**：`using (true)` 意味着任何拿到 publishable key 的人都能读写全部演示数据。这只适用于无登录的公开 Demo / 笔试题场景。
+- **当前不是多租户隔离**：`using (true)` 意味着任何拿到 publishable key 的人都能读写全部演示数据。这只适用于无登录的公开 Demo / MVP 场景。
 - **不可用于存放敏感数据**：在此策略下不要写入真实用户隐私、付费内容或任何凭据；生成物 HTML 与提示词视为公开内容。
 - **上线收敛路径（了解概念即可，当前不用）**：引入登录后，为表增加 `user_id uuid references auth.users(id)`，把策略从 `using (true)` 改成 `using (user_id = auth.uid())`：
 
