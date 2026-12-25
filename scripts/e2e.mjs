@@ -107,6 +107,9 @@ try {
     const ver = events.find((e) => e.event === 'version').data;
     assert(ver.versionNo === 1, `versionNo=${ver.versionNo}`);
     assert(ver.html.includes('localStorage'), '生成物缺少持久化');
+    assert(Array.isArray(ver.files) && ver.files.length >= 3, '缺少多文件产物 files');
+    assert(ver.files.some((f) => f.path === 'index.html'), 'files 缺少 index.html');
+    assert(Array.isArray(ver.techStack) && ver.techStack.includes('HTML'), '缺少技术栈标签');
     v1Id = ver.versionId;
     v1Html = ver.html;
     return `v1 ${ver.title}, ${ver.html.length} bytes`;
@@ -118,6 +121,9 @@ try {
     assert(json.versions.length === 1, '版本数不为 1');
     assert(json.messages.length >= 2, '消息数不足');
     assert(json.activities.length >= 4, '活动步骤不足');
+    assert(json.versions[0].files && json.versions[0].files.length >= 3, '快照中缺少 files');
+    assert(json.activities.some((a) => a.type === 'plan'), '缺少 plan 事件');
+    assert(json.activities.some((a) => a.type === 'file_write'), '缺少 file_write 事件');
     return `${json.messages.length} messages, ${json.activities.length} activities`;
   });
 

@@ -8,6 +8,10 @@ import {
 import { Composer } from './Composer';
 import { Sidebar } from './Sidebar';
 import { PreviewFrame } from './PreviewFrame';
+import {
+  ViewToolbar, OverviewPanel, CodePanel, AssetsPanel, TerminalPanel, PlannerPanel,
+  type WorkspaceView,
+} from './WorkspaceViews';
 import { createSSEParser } from '@/lib/core/sse';
 import type { Project, ProjectSnapshot, Message, ArtifactVersion, ActivityEvent, PlanStep, GenerateMode } from '@/lib/core/types';
 
@@ -35,6 +39,7 @@ export function WorkspaceClient({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [previewKey, setPreviewKey] = useState(0);
   const [showVersions, setShowVersions] = useState(false);
+  const [view, setView] = useState<WorkspaceView>('preview');
   const bottomRef = useRef<HTMLDivElement>(null);
   const streamingRef = useRef(false);
 
@@ -284,59 +289,76 @@ export function WorkspaceClient({
             </div>
           </section>
 
-          {/* 预览 */}
+          {/* 多视图工作台 */}
           <section className="flex-1 min-w-0 flex flex-col bg-[#f4f4f1]">
-            <div className="h-10 shrink-0 px-4 flex items-center gap-2 border-b border-[#e8e8e4] bg-white">
-              <span className="text-xs font-medium text-[#55555f]">Preview</span>
-              {currentVersion && <span className="text-[11px] text-[#9a9aa4] truncate">{currentVersion.title}</span>}
-              <span className="flex-1" />
-              <button className="btn btn-ghost !p-1.5" title="刷新预览" onClick={() => setPreviewKey((k) => k + 1)}>
-                <RefreshCw size={14} />
-              </button>
-              <button className="btn btn-ghost !p-1.5" title="新窗口打开" onClick={openStandalone} disabled={!currentVersion}>
-                <MonitorUp size={14} />
-              </button>
-            </div>
-            <div className="flex-1 p-3">
-              {currentVersion ? (
-                <PreviewFrame
-                  key={`${previewKey}-${currentVersion.id}`}
-                  html={currentVersion.html}
-                  namespace={`project-${initial.project.id}`}
-                  title="应用预览"
-                />
-              ) : streaming ? (
-                <div className="h-full rounded-xl border border-[#e8e8e4] bg-white p-6 flex flex-col gap-4">
-                  <div className="flex items-center gap-2 text-xs font-medium text-[#425ce1]">
-                    <span className="w-2 h-2 rounded-full bg-[#425ce1] animate-pulse" /> Alex 正在构建预览…
+            <ViewToolbar view={view} onChange={setView} hasVersion={!!currentVersion} />
+            <div className="flex-1 min-h-0 p-3 flex flex-col">
+              {view === 'preview' && (
+                <>
+                  <div className="h-8 shrink-0 flex items-center gap-2 text-[11px]">
+                    {currentVersion && <span className="text-[#6b6b76] truncate">{currentVersion.title}</span>}
+                    <span className="flex-1" />
+                    <button className="btn btn-ghost !p-1.5" title="刷新预览" onClick={() => setPreviewKey((k) => k + 1)}>
+                      <RefreshCw size={14} />
+                    </button>
+                    <button className="btn btn-ghost !p-1.5" title="新窗口打开" onClick={openStandalone} disabled={!currentVersion}>
+                      <MonitorUp size={14} />
+                    </button>
                   </div>
-                  <div className="h-7 w-1/2 rounded-lg bg-[#eef0fa] animate-pulse" />
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
-                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
-                    <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
-                  </div>
-                  <div className="h-11 rounded-lg bg-[#f3f3f6] animate-pulse" />
-                  <div className="h-24 rounded-xl bg-[#f3f3f6] animate-pulse" />
-                </div>
-              ) : (
-                <div className="h-full grid place-items-center text-sm text-[#9a9aa4]">
-                  <div className="text-center">
-                    <Sparkles size={28} className="mx-auto mb-3 text-[#425ce1]" />
-                    {canRetry ? (
-                      <>
-                        <div>生成未完成，可重新生成应用</div>
-                        <button
-                          className="btn btn-primary !py-1.5 !text-xs mt-4"
-                          onClick={() => generate(lastUserPrompt, 'build')}
-                        >
-                          <RefreshCw size={13} /> 重新生成
-                        </button>
-                      </>
+                  <div className="flex-1 min-h-0">
+                    {currentVersion ? (
+                      <PreviewFrame
+                        key={`${previewKey}-${currentVersion.id}`}
+                        html={currentVersion.html}
+                        namespace={`project-${initial.project.id}`}
+                        title="应用预览"
+                      />
+                    ) : streaming ? (
+                      <div className="h-full rounded-xl border border-[#e8e8e4] bg-white p-6 flex flex-col gap-4">
+                        <div className="flex items-center gap-2 text-xs font-medium text-[#425ce1]">
+                          <span className="w-2 h-2 rounded-full bg-[#425ce1] animate-pulse" /> Alex 正在构建预览…
+                        </div>
+                        <div className="h-7 w-1/2 rounded-lg bg-[#eef0fa] animate-pulse" />
+                        <div className="grid grid-cols-3 gap-3">
+                          <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                          <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                          <div className="h-16 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                        </div>
+                        <div className="h-11 rounded-lg bg-[#f3f3f6] animate-pulse" />
+                        <div className="h-24 rounded-xl bg-[#f3f3f6] animate-pulse" />
+                      </div>
                     ) : (
-                      '生成的应用将在此处实时预览'
+                      <div className="h-full grid place-items-center text-sm text-[#9a9aa4]">
+                        <div className="text-center">
+                          <Sparkles size={28} className="mx-auto mb-3 text-[#425ce1]" />
+                          {canRetry ? (
+                            <>
+                              <div>生成未完成，可重新生成应用</div>
+                              <button
+                                className="btn btn-primary !py-1.5 !text-xs mt-4"
+                                onClick={() => generate(lastUserPrompt, 'build')}
+                              >
+                                <RefreshCw size={13} /> 重新生成
+                              </button>
+                            </>
+                          ) : (
+                            '生成的应用将在此处实时预览'
+                          )}
+                        </div>
+                      </div>
                     )}
                   </div>
+                </>
+              )}
+              {view !== 'preview' && (
+                <div className="flex-1 min-h-0">
+                  {view === 'overview' && (
+                    <OverviewPanel files={currentVersion?.files ?? null} techStack={currentVersion?.tech_stack ?? null} title={currentVersion?.title ?? ''} />
+                  )}
+                  {view === 'code' && <CodePanel files={currentVersion?.files ?? null} />}
+                  {view === 'assets' && <AssetsPanel files={currentVersion?.files ?? null} />}
+                  {view === 'terminal' && <TerminalPanel activities={snapshot.activities} />}
+                  {view === 'planner' && <PlannerPanel activities={snapshot.activities} liveSteps={liveSteps} />}
                 </div>
               )}
             </div>
