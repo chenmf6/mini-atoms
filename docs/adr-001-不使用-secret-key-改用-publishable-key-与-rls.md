@@ -30,15 +30,17 @@
 
 2. **少保管一个高危密钥，直接缩小攻击面。** service_role 一旦泄露（误提交、误加 `NEXT_PUBLIC_` 前缀打到浏览器、日志回显），等于数据库完全失守；publishable key 设计上就允许出现在前端，即使泄露也只能做 RLS 允许的事。
 
-3. **RLS 让权限从「代码约定」变成「数据库事实」。** 关闭 RLS 时，谁能读写全库取决于「谁拿到了那把万能钥匙」；开启 RLS 并写明策略后，权限边界落在 schema 里，可用 SQL 随时核验，也更贴近 Supabase 的安全基线（参考平台 Atoms 的发布面板也把 secrets / RLS / 权限列为安全扫描项）。
+3. **RLS 让权限从「代码约定」变成「数据库事实」。** 关闭 RLS 时，访问范围由密钥的持有与分发决定，数据库层没有独立的权限声明；开启 RLS 并写明策略后，权限边界落在 schema 里，可用 SQL 随时核验，也更贴近 Supabase 的安全基线（参考平台 Atoms 的发布面板也把 secrets / RLS / 权限列为安全扫描项）。
 
-4. **为将来留好升级路径，而不是提前透支。** 若日后引入登录与多用户隔离，只需把策略从 `to anon using (true)` 收敛为 `to authenticated using (owner_id = auth.uid())`，服务端仍用同一把 publishable key，客户端无需换钥匙、无需改部署环境变量。
+4. **为将来留好升级路径，而不是提前透支。** 若日后引入登录与多用户隔离，只需把策略从 `to anon using (true)` 收敛为 `to authenticated using (user_id = auth.uid())`，服务端仍用同一把 publishable key，客户端无需换钥匙、无需改部署环境变量。
 
 > 一句话原则：**用最小权限的密钥 + 显式策略，而不是用最大权限的密钥 + 关闭防御**。
 
 ## 4. RLS 策略设计
 
 对 4 张表全部 `ENABLE ROW LEVEL SECURITY`，并仅为 `anon` 角色声明 `FOR ALL` 策略（`USING (true) WITH CHECK (true)`），表示「公开演示库：anon 可读写全部行」。
+
+**为什么全开策略也要开 RLS？** 因为 RLS 是**显式声明的、可见的权限边界**，可在 `pg_policies` 里查到、可审计、可一键收敛；而关闭 RLS 时，数据库层没有可声明、可核验的访问控制，权限完全由密钥的持有范围决定。对无登录的笔试项目，四表全开 RLS + 全开策略是最简且规范的做法，README 也据此写明「已启用 RLS 并按最小必要原则配置策略」。
 
 ```sql
 alter table projects          enable row level security;
@@ -74,7 +76,7 @@ create policy "anon_full_access_activity_events"   on activity_events   for all 
 | `supabase/migrations/001_init.sql` | 末尾由 `DISABLE ROW LEVEL SECURITY` 改为 `ENABLE` + 4 条 `anon` 策略（幂等：`drop policy if exists` + `create policy`） |
 | `src/lib/server/store-supabase.ts` | 仅读取 `SUPABASE_PUBLISHABLE_KEY` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`，**不再读取 `SUPABASE_SERVICE_ROLE_KEY`** |
 | `.env.example` | 移除 `SUPABASE_SERVICE_ROLE_KEY`，改为 `SUPABASE_PUBLISHABLE_KEY` |
-| `README.md` | 安全说明、快速开始、扩展优先级同步更新 |
+| `README.md` | 安全说明写明「已启用 RLS 并按最小必要原则配置策略」，快速开始、扩展优先级同步更新 |
 
 应用策略（在 Supabase SQL Editor 重跑 001，建表语句为 `if not exists`，策略为幂等，可安全重复执行）：
 
@@ -87,7 +89,16 @@ psql "$SUPABASE_URL" -c "select tablename, policyname, roles, cmd from pg_polici
 
 - **当前不是多租户隔离**：`using (true)` 意味着任何拿到 publishable key 的人都能读写全部演示数据。这只适用于无登录的公开 Demo / 笔试题场景。
 - **不可用于存放敏感数据**：在此策略下不要写入真实用户隐私、付费内容或任何凭据；生成物 HTML 与提示词视为公开内容。
-- **上线收敛路径**：引入登录后，为表增加 `owner_id uuid references auth.users(id)`，把策略改为 `to authenticated using (owner_id = auth.uid()) with check (owner_id = auth.uid())`，公开画廊单独用一条 `for select using (published_slug is not null)` 放行只读；服务端与环境变量无需改动。
+- **上线收敛路径（了解概念即可，当前不用）**：引入登录后，为表增加 `user_id uuid references auth.users(id)`，把策略从 `using (true)` 改成 `using (user_id = auth.uid())`：
+
+  ```sql
+  create policy "owner_only" on projects
+    for all to authenticated
+    using (user_id = auth.uid())
+    with check (user_id = auth.uid());
+  ```
+
+  `auth.uid()` 是 Supabase 提供的函数，返回当前登录用户的 id；`using (user_id = auth.uid())` 的含义是**「只能操作属于自己的行」**——读、改、删都自动被限制在 `user_id` 等于当前登录人的记录上，从数据库层实现多用户数据隔离。公开画廊再单独加一条 `for select using (published_slug is not null)` 放行只读即可；服务端仍用同一把 publishable key，环境变量无需改动。
 - **严格沙箱不受影响**：生成物 iframe 仍不给 `allow-same-origin`，localStorage 经 `PreviewFrame` 的 postMessage 代理持久化到父页面，与数据库 RLS 是两层独立防御。
 
 ## 7. 验证清单
