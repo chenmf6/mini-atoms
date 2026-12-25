@@ -44,8 +44,26 @@ create table if not exists activity_events (
 );
 create index if not exists activity_events_message_id_idx on activity_events(message_id, step);
 
--- 本 Demo 无用户登录，服务端统一使用 service_role 访问；RLS 保持关闭。
-alter table projects disable row level security;
-alter table messages disable row level security;
-alter table artifact_versions disable row level security;
-alter table activity_events disable row level security;
+-- ADR-001：不使用 secret key，统一用 publishable/anon key + 明确 RLS 策略。
+-- 本 Demo 无登录、无多用户数据隔离，显式授权 anon 读写全部行；
+-- 未来接入登录后可收敛为 `to authenticated using (owner_id = auth.uid())`。
+alter table projects enable row level security;
+alter table messages enable row level security;
+alter table artifact_versions enable row level security;
+alter table activity_events enable row level security;
+
+drop policy if exists "anon_full_access_projects" on projects;
+create policy "anon_full_access_projects" on projects
+  for all to anon using (true) with check (true);
+
+drop policy if exists "anon_full_access_messages" on messages;
+create policy "anon_full_access_messages" on messages
+  for all to anon using (true) with check (true);
+
+drop policy if exists "anon_full_access_artifact_versions" on artifact_versions;
+create policy "anon_full_access_artifact_versions" on artifact_versions
+  for all to anon using (true) with check (true);
+
+drop policy if exists "anon_full_access_activity_events" on activity_events;
+create policy "anon_full_access_activity_events" on activity_events
+  for all to anon using (true) with check (true);

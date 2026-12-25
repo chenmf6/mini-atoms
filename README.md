@@ -11,7 +11,7 @@
 | 智能体 | 服务端 Route Handler 调 OpenAI 兼容 LLM，SSE 流式 | Key 只在服务端；流式 `plan → delta → version → done` 还原 Atoms「Mike 规划 / Alex 构建 / Version 卡片」叙事 |
 | 持久化 | Supabase Postgres；`DATA_BACKEND=demo` 时降级本地 JSON 文件 | 双后端同一接口：配好 Supabase 即真实云库；未配置时零依赖也能完整跑通，便于本地预览与评审 |
 | 演示兜底 | `DEMO_MODE=1` 内置 6 类模板 + 关键词匹配 | 无 LLM Key 时依然产出高质量、可交互、localStorage 持久化的应用 |
-| 安全 | iframe `sandbox="allow-scripts allow-forms allow-modals"`（不给 `allow-same-origin`）；拒绝外链脚本/样式；React 文本自动转义 | 隔离生成物对父页面访问；`SUPABASE_SERVICE_ROLE_KEY` 仅服务端读取，不加 `NEXT_PUBLIC_` |
+| 安全 | iframe `sandbox="allow-scripts allow-forms allow-modals"`（不给 `allow-same-origin`）；拒绝外链脚本/样式；React 文本自动转义；Supabase 仅用 publishable/anon key + 明确 RLS 策略 | 隔离生成物对父页面访问；不保管高危 secret key，权限显式落在 DB 策略可审计（见 [ADR-001](docs/adr-001-不使用-secret-key-改用-publishable-key-与-rls.md)） |
 | 本地开发 | 宿主机 `pnpm dev`，不引入 Docker | DB 与 LLM 均外置云服务，本地仅一个 Next.js 进程，无需容器编排；HMR 与调试链路更顺 |
 
 ## 完成度清单
@@ -34,7 +34,7 @@ pnpm install                    # 在终端手动执行
 pnpm dev                        # http://localhost:3000
 ```
 
-切换真实服务：`.env.local` 中设 `DATA_BACKEND=supabase` 并填 `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`（先执行 `supabase/migrations/001_init.sql`）；设 `DEMO_MODE=0` 并填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`。
+切换真实服务：`.env.local` 中设 `DATA_BACKEND=supabase` 并填 `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY`（先执行 `supabase/migrations/001_init.sql` 启用 RLS 策略，**不使用 secret key**）；设 `DEMO_MODE=0` 并填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`。
 
 ## 测试
 
@@ -64,4 +64,4 @@ logs/               测试日志输出（gitignore）
 
 1. **P0 稳定性**：LLM 输出截断/语法错误的自动修复重试、请求超时与 Stop 中断、错误日志面板。
 2. **P1 体验**：多模型选择 + Race Mode 双模型赛马（致敬 Atoms）、预览元素点选改样式、队列编辑重排。
-3. **P2 工程化**：多用户隔离与 RLS、对象存储承载图片、发布版本与环境分离、CI/CD 与 E2E 上云。
+3. **P2 工程化**：接入登录并将 RLS 收敛为多用户隔离（当前 anon 公开策略，见 ADR-001）、对象存储承载图片、发布版本与环境分离、CI/CD 与 E2E 上云。

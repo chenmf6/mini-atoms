@@ -6,8 +6,13 @@ type Db = any;
 /** 动态构造，避免 DEMO 模式下加载 supabase-js。 */
 export async function createSupabaseStore(): Promise<Store> {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error('DATA_BACKEND=supabase 需要 SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL 与 SUPABASE_SERVICE_ROLE_KEY/NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  // ADR-001：不使用 secret key，仅接受 publishable / anon key，权限由数据库 RLS 策略约束。
+  const key =
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('DATA_BACKEND=supabase 需要 SUPABASE_URL/NEXT_PUBLIC_SUPABASE_URL 与 SUPABASE_PUBLISHABLE_KEY（或 *_ANON_KEY）');
   const { createClient } = await import('@supabase/supabase-js');
   const db = createClient(url, key, { auth: { persistSession: false } });
 
