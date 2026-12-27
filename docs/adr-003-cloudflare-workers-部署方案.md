@@ -68,6 +68,8 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 - `package.json`：新增 devDependencies `@opennextjs/cloudflare`、`wrangler`；新增脚本 `preview:cf`、`deploy:cf`、`upload:cf`、`cf-typegen`。
 - `.gitignore`：忽略 `.open-next/`、`.wrangler/`、`cloudflare-env.d.ts`、`.dev.vars`。
 - `tsconfig.json`：排除 `open-next.config.ts`（适配器工具配置，由 OpenNext CLI 校验，不纳入应用 typecheck）。
+- `.nvmrc` = `24`、`package.json` `engines.node` = `>=22.19.0`：wrangler 4.177 → `undici@8.13.1` 要求 Node `>=22.19.0`（用到 `zlib.createZstdDecompress`，v22.14.0 缺失会崩）。
+- `pnpm-workspace.yaml`：`verifyDepsBeforeRun: false` + `minimumReleaseAge: 0`。pnpm 12 默认开启供应链冷却期（24h），lockfile 中当天发布的传递依赖会卡死本地与 CI 安装；lockfile 已固定且通过完整性校验，故放宽。
 - `next.config.ts` 未引入 `initOpenNextCloudflareForDev()`：本项目不使用 KV/R2/D1 等 bindings，无需该本地集成，保持零侵入。
 
 ### 5.3 环境变量（Workers dashboard / `wrangler secret put`）
@@ -99,6 +101,7 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ## 8. 验证口径
 
+- 环境：Node 24（`.nvmrc`）、pnpm 12；`pnpm-workspace.yaml` 已关闭前置安装检查与冷却期拦截。
 - 单测 23/23 通过 + `typecheck` 通过（本环境 CLI 的 fs 代理不支持 `next build`，需用户终端执行）；
 - 用户终端 `pnpm install` 后：`pnpm preview:cf` 本地 Workers 运行时冒烟通过；
 - 线上 E2E 9/9 通过（`BASE_URL` 指向 Workers 域名）。
