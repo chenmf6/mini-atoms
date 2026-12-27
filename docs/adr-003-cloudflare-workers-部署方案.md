@@ -62,7 +62,7 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ### 5.2 配置文件
 
-- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]`（后者放行 worker 内 fetch 外网 LLM/Supabase）、`WORKER_SELF_REFERENCE` 服务绑定、`vars` 明文配置。
+- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`compatibility_date = "2026-12-01"`（近期日期，避开旧版 compat 行为与 WARN）、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]`（后者放行 worker 内 fetch 外网 LLM/Supabase）、`WORKER_SELF_REFERENCE` 服务绑定、`vars` 明文配置。
 - `open-next.config.ts`：`defineCloudflareConfig()` 默认配置（全站 `force-dynamic`，无 ISR 依赖）。
 - `public/_headers`：`/_next/static/*` 长期不可变缓存。
 - `package.json`：新增 devDependencies `@opennextjs/cloudflare`、`wrangler`；新增脚本 `preview:cf`、`deploy:cf`、`upload:cf`、`cf-typegen`。
@@ -80,8 +80,11 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 | `DEMO_MODE` | `wrangler.jsonc` vars = `0` | 启用真实 LLM |
 | `SUPABASE_URL` | 明文（dashboard Variables） | 沿用 ADR-001；用非 `NEXT_PUBLIC_` 名称，避免 Next.js 构建期内联导致运行时注入失效 |
 | `SUPABASE_PUBLISHABLE_KEY` | 明文 | publishable key，权限由 RLS 约束；`store-supabase.ts` 已支持该名称 |
-| `LLM_BASE_URL` / `LLM_MODEL` | 明文 | 沿用现有值 |
+| `LLM_BASE_URL` / `LLM_MODEL` | 明文 | 沿用现有值（`https://api.agnes-ai.cn/v1` / `agnes-2.5-flash`）；不配时的代码默认指向 open.bigmodel.cn，须显式设 |
+| `LLM_MAX_TOKENS` | 明文（可选，默认 `8192`） | P0 治本：显式传给 LLM，避免多文件输出在默认上限处截断 |
 | `LLM_API_KEY` | **Secret** | `wrangler secret put LLM_API_KEY`，不进配置文件与仓库 |
+
+**本地与线上的变量来源**：本地 `wrangler dev` / `preview:cf`（wrangler 4）会自动加载 `.env.local`，与 Next.js dev 共用同一份密钥，因此本地预览可直接跑通真实 LLM 与 Supabase；`.dev.vars`（已 gitignore）优先级更高，用于本地覆盖。部署到线上 Workers 后不会读仓库内任何 `.env*`，必须在 dashboard 按上表配齐明文变量与 secret，否则 `DATA_BACKEND=supabase` 会因缺 `SUPABASE_URL` 报错。
 
 ## 6. 部署步骤
 
