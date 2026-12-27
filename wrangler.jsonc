@@ -2,7 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mini-atoms",
   "main": ".open-next/worker.js",
-  "compatibility_date": "2026-12-01",
+  "compatibility_date": "2026-12-17",
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_flags": [
     "nodejs_compat",
     "global_fetch_strictly_public"

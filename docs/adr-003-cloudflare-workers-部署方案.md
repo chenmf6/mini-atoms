@@ -62,7 +62,7 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ### 5.2 配置文件
 
-- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`compatibility_date = "2026-12-01"`（近期日期，避开旧版 compat 行为与 WARN）、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]`（后者放行 worker 内 fetch 外网 LLM/Supabase）、`WORKER_SELF_REFERENCE` 服务绑定、`vars` 明文配置。
+- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`compatibility_date = "2026-12-17"`、`keep_vars = true`（**关键**：`wrangler deploy` 保留 dashboard 配置的变量，不再用本地 `vars` 覆盖/删除 dashboard 变量）、`workers_dev = true`（保留 `*.workers.dev` 域名）、`preview_urls = false`、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]`（后者放行 worker 内 fetch 外网 LLM/Supabase）、`WORKER_SELF_REFERENCE` 服务绑定、`vars` 只放固定开关 `DATA_BACKEND`/`DEMO_MODE`。
 - `open-next.config.ts`：`defineCloudflareConfig()` 默认配置（全站 `force-dynamic`，无 ISR 依赖）。
 - `public/_headers`：`/_next/static/*` 长期不可变缓存。
 - `package.json`：新增 devDependencies `@opennextjs/cloudflare`、`wrangler`；新增脚本 `preview:cf`、`deploy:cf`、`upload:cf`、`cf-typegen`。
@@ -84,15 +84,23 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 | `LLM_MAX_TOKENS` | 明文（可选，默认 `8192`） | P0 治本：显式传给 LLM，避免多文件输出在默认上限处截断 |
 | `LLM_API_KEY` | **Secret** | `wrangler secret put LLM_API_KEY`，不进配置文件与仓库 |
 
-**本地与线上的变量来源**：本地 `wrangler dev` / `preview:cf`（wrangler 4）会自动加载 `.env.local`，与 Next.js dev 共用同一份密钥，因此本地预览可直接跑通真实 LLM 与 Supabase；`.dev.vars`（已 gitignore）优先级更高，用于本地覆盖。部署到线上 Workers 后不会读仓库内任何 `.env*`，必须在 dashboard 按上表配齐明文变量与 secret，否则 `DATA_BACKEND=supabase` 会因缺 `SUPABASE_URL` 报错。
+**变量来源与 `keep_vars`**：本地 `wrangler dev` / `preview:cf`（wrangler 4）会自动加载 `.env.local`，与 Next.js dev 共用同一份密钥，因此本地预览可直接跑通真实 LLM 与 Supabase；`.dev.vars`（已 gitignore）优先级更高，用于本地覆盖。线上 Workers 不读仓库内任何 `.env*`，运行期变量分两处且**互不重叠**：固定开关 `DATA_BACKEND`/`DEMO_MODE` 在 `wrangler.jsonc` 的 `vars`，其余 5 个明文 + 1 个 secret 在 dashboard（Settings → Variables and Secrets）。`keep_vars = true` 保证 `wrangler deploy`（含 Workers Builds 的 deploy 命令）不会删除 dashboard 变量；同名变量冲突时配置文件优先，故 dashboard 中不要重复定义 `DATA_BACKEND`/`DEMO_MODE`。
 
-## 6. 部署步骤
+## 6. 部署路径（主：Workers Builds）
 
-1. 在用户终端安装依赖：`pnpm install`（package.json 已声明 `@opennextjs/cloudflare ^1.21.2`、`wrangler ^4.177.0`；本环境 pnpm install 受限，须用户手动执行）。
-2. 本地冒烟：`pnpm preview:cf`（`opennextjs-cloudflare build && opennextjs-cloudflare preview`），验证首页、工作台、SSE 生成。
-3. 推送 GitHub 仓库，在 Cloudflare Workers 控制台连接仓库走 Workers Builds 自动构建；或本地 `pnpm deploy:cf` 直接部署。
-4. 配置上表中的环境变量，`LLM_API_KEY` 以 secret 写入。
-5. 线上验证：`BASE_URL=https://<project>.<subdomain>.workers.dev pnpm test:e2e`。
+主路径采用 **Workers Builds（GitHub 连仓库自动构建部署）**，本地 `pnpm deploy:cf` 仅作排障备用。
+
+1. 前置：仓库已连 `origin`（`chenmf6/mini-atoms`），Node 24（`.nvmrc`）、依赖已装。
+2. dashboard → Workers & Pages → 选 `mini-atoms` → Settings → Build → Connect to Git，选 `chenmf6/mini-atoms`，branch `main`，Root directory 留空（仓库根即项目根）。
+3. 构建命令（OpenNext 必须先 build 出 `.open-next/worker.js`，不能直接用默认 `npx wrangler deploy`）：
+   - **Build command**：`pnpm exec opennextjs-cloudflare build`
+   - **Deploy command**：`pnpm exec opennextjs-cloudflare deploy`
+   - **Build variables and secrets**：`NODE_VERSION = 24`（CI 容器 Node 需 `>=22.19.0`，否则 undici@8 的 zstd 崩溃），`NODE_OPTIONS = --max-old-space-size=4096`（可选，避免 Next build OOM）。
+4. dashboard → Settings → Variables and Secrets 配齐 5 个明文变量（`SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`LLM_BASE_URL`、`LLM_MODEL`、`LLM_MAX_TOKENS=8192`）+ 1 个 Secret（`LLM_API_KEY`）。
+5. push 到 `main` 触发自动构建；`keep_vars = true` 确保这些变量不被 CI 的 deploy 清掉。
+6. 线上验证：`BASE_URL=https://mini-atoms.chenmf61.workers.dev pnpm test:e2e`，并在浏览器实测一次真实 LLM 生成。
+
+**本地备用**：`pnpm preview:cf` 冒烟、`pnpm deploy:cf` 手动部署；注意本地 deploy 同样受 `keep_vars = true` 保护，但不要与 Workers Builds 交替频繁部署以免版本来源混乱。
 
 ## 7. 风险与缓解
 
@@ -101,6 +109,8 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 | Workers 免费版 CPU 10ms/请求上限 | 等待 LLM 的挂钟时间不计 CPU，但 SSE 逐 chunk `JSON.parse` 的累计 CPU 可能贴线 | 实测；若触发则升级 Workers Paid（30s CPU） |
 | `node:fs` 在 workerd 不可用 | 仅影响 demo store 分支 | 生产固定 `DATA_BACKEND=supabase`，demo store 动态加载不触达；本地 demo 仍走 Node dev |
 | OpenNext 与 Next.js 版本兼容 | 升级 Next 时需同步适配版本 | 锁定 `@opennextjs/cloudflare` 与 `next` 组合，升级前跑本地 build 冒烟 |
+| `wrangler deploy` 覆盖 dashboard 变量 | 本地或 CI 部署会删除 dashboard 配的明文变量，线上报缺 `SUPABASE_URL` | `wrangler.jsonc` 设 `keep_vars = true`；dashboard 与 `vars` 变量不重名 |
+| CI 容器 Node 版本过低 | undici@8 要求 `>=22.19.0`，否则 `zlib.createZstdDecompress` 崩溃 | Build variables 设 `NODE_VERSION = 24`，与 `.nvmrc` 一致 |
 
 ## 8. 验证口径
 
