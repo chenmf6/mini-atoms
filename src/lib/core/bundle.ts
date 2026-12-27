@@ -27,17 +27,27 @@ function detectType(path: string, content: string): ArtifactFileType {
 
 /**
  * 解析模型输出的 <FILE path="..."> ... </FILE> 分隔符格式。
- * 路径归一化并拒绝越界；无匹配时返回空数组（由调用方回退单文件 HTML 解析）。
+ * 路径归一化并拒绝越界；容错「漏写 </FILE>」与「末尾输出被截断」：
+ * 每个块以 </FILE> 或下一个 <FILE> 或文本末尾为界，避免整份输出因截断而全丢。
+ * 无匹配时返回空数组（由调用方回退单文件 HTML 解析）。
  */
 export function parseArtifactFiles(raw: string): ArtifactFile[] {
   if (!raw || typeof raw !== 'string') return [];
-  const re = /<FILE\s+path=["']([^"']+)["']\s*>([\s\S]*?)<\/FILE>/gi;
+  const openRe = /<FILE\s+path=["']([^"']+)["']\s*>/gi;
+  const opens: Array<{ path: string; start: number; bodyStart: number }> = [];
+  for (const m of raw.matchAll(openRe)) {
+    opens.push({ path: m[1], start: m.index ?? 0, bodyStart: (m.index ?? 0) + m[0].length });
+  }
   const files: ArtifactFile[] = [];
   const seen = new Set<string>();
-  for (const m of raw.matchAll(re)) {
-    const path = normalizePath(m[1]);
+  for (let i = 0; i < opens.length; i++) {
+    const cur = opens[i];
+    const region = raw.slice(cur.bodyStart, i + 1 < opens.length ? opens[i + 1].start : raw.length);
+    const closeIdx = region.search(/<\/FILE\s*>/i);
+    const content = (closeIdx >= 0 ? region.slice(0, closeIdx) : region)
+      .replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+    const path = normalizePath(cur.path);
     if (!path || seen.has(path)) continue;
-    const content = m[2].replace(/^\r?\n/, '').replace(/\r?\n$/, '');
     seen.add(path);
     files.push({ path, content, type: detectType(path, content) });
   }
@@ -132,6 +142,11 @@ function resolveRelative(baseDir: string, ref: string): string | null {
   return segments.length ? segments.join('/') : null;
 }
 
+/** 是否为本地相对路径（非外链/协议相对/data/锚点）。 */
+function isLocalRef(ref: string): boolean {
+  return Boolean(ref) && !/^(data:|https?:|#|\/\/)/i.test(ref);
+}
+
 /** 将资源路径替换为 data URL；无法解析或已是外链/data URL 时原样返回。 */
 function resolveAsset(ref: string, map: Map<string, ArtifactFile>, baseDir = ''): string | null {
   if (!ref || /^(data:|https?:|#|\/\/)/i.test(ref)) return null;
@@ -167,19 +182,24 @@ export function bundleFiles(files: ArtifactFile[]): string {
   if (!skeleton) return '';
 
   // CSS：<link rel="stylesheet" href="..."> → <style>...</style>
+  // 本地相对路径但产物中缺失时移除标签，避免残留 <link> 被误判为外链样式。
   let html = skeleton.replace(/<link\b[^>]*rel=["']?stylesheet["']?[^>]*>/gi, (full) => {
     const href = full.match(/\bhref=["']([^"']+)["']/i)?.[1];
     if (!href) return full;
     const hrefPath = normalizePath(href);
     const css = hrefPath ? map.get(hrefPath)?.content : undefined;
     const cssDir = hrefPath ? hrefPath.split('/').slice(0, -1).join('/') : '';
-    return css !== undefined ? `<style>\n${inlineCssUrls(css, map, cssDir)}\n</style>` : full;
+    if (css !== undefined) return `<style>\n${inlineCssUrls(css, map, cssDir)}\n</style>`;
+    return isLocalRef(href) ? '' : full;
   });
 
   // JS：<script src="..."></script> → <script>...</script>
+  // 本地相对路径但产物中缺失（如输出截断导致 js/app.js 未生成）时移除空壳标签，
+  // 避免残留 <script src="js/app.js"> 被误判为外链；真正的外链 http(s):// 保留由校验拦截。
   html = html.replace(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi, (full, src) => {
     const js = map.get(normalizePath(src) || '')?.content;
-    return js !== undefined ? `<script>\n${js}\n</script>` : full;
+    if (js !== undefined) return `<script>\n${js}\n</script>`;
+    return isLocalRef(src) ? '' : full;
   });
 
   // 图片：<img src="assets/..."> 与 CSS url(...)
