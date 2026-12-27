@@ -62,25 +62,28 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ### 5.2 配置文件
 
-- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat"]`、`vars` 明文配置。
-- `open-next.config.ts`：`defineCloudflareConfig()` 默认配置。
-- `package.json`：新增 devDependencies `@opennextjs/cloudflare`、`wrangler`；新增脚本 `preview:cf`、`deploy:cf`。
-- `.gitignore`：忽略 `.open-next/`、`.wrangler/`。
+- `wrangler.jsonc`：`main = ".open-next/worker.js"`、`assets.directory = ".open-next/assets"`、`compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]`（后者放行 worker 内 fetch 外网 LLM/Supabase）、`WORKER_SELF_REFERENCE` 服务绑定、`vars` 明文配置。
+- `open-next.config.ts`：`defineCloudflareConfig()` 默认配置（全站 `force-dynamic`，无 ISR 依赖）。
+- `public/_headers`：`/_next/static/*` 长期不可变缓存。
+- `package.json`：新增 devDependencies `@opennextjs/cloudflare`、`wrangler`；新增脚本 `preview:cf`、`deploy:cf`、`upload:cf`、`cf-typegen`。
+- `.gitignore`：忽略 `.open-next/`、`.wrangler/`、`cloudflare-env.d.ts`、`.dev.vars`。
+- `tsconfig.json`：排除 `open-next.config.ts`（适配器工具配置，由 OpenNext CLI 校验，不纳入应用 typecheck）。
+- `next.config.ts` 未引入 `initOpenNextCloudflareForDev()`：本项目不使用 KV/R2/D1 等 bindings，无需该本地集成，保持零侵入。
 
 ### 5.3 环境变量（Workers dashboard / `wrangler secret put`）
 
 | 变量 | 类型 | 说明 |
 |---|---|---|
-| `DATA_BACKEND` | 明文 `supabase` | **关键**，绕开 demo store 的 `node:fs` |
-| `DEMO_MODE` | 明文 `0` | 启用真实 LLM |
-| `NEXT_PUBLIC_SUPABASE_URL` | 明文 | 沿用 ADR-001 |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 明文 | publishable key，权限由 RLS 约束 |
+| `DATA_BACKEND` | `wrangler.jsonc` vars = `supabase` | **关键**，绕开 demo store 的 `node:fs` |
+| `DEMO_MODE` | `wrangler.jsonc` vars = `0` | 启用真实 LLM |
+| `SUPABASE_URL` | 明文（dashboard Variables） | 沿用 ADR-001；用非 `NEXT_PUBLIC_` 名称，避免 Next.js 构建期内联导致运行时注入失效 |
+| `SUPABASE_PUBLISHABLE_KEY` | 明文 | publishable key，权限由 RLS 约束；`store-supabase.ts` 已支持该名称 |
 | `LLM_BASE_URL` / `LLM_MODEL` | 明文 | 沿用现有值 |
 | `LLM_API_KEY` | **Secret** | `wrangler secret put LLM_API_KEY`，不进配置文件与仓库 |
 
 ## 6. 部署步骤
 
-1. 在用户终端安装依赖：`pnpm add -D @opennextjs/cloudflare wrangler`（本环境 pnpm install 受限，须用户手动执行）。
+1. 在用户终端安装依赖：`pnpm install`（package.json 已声明 `@opennextjs/cloudflare ^1.21.2`、`wrangler ^4.177.0`；本环境 pnpm install 受限，须用户手动执行）。
 2. 本地冒烟：`pnpm preview:cf`（`opennextjs-cloudflare build && opennextjs-cloudflare preview`），验证首页、工作台、SSE 生成。
 3. 推送 GitHub 仓库，在 Cloudflare Workers 控制台连接仓库走 Workers Builds 自动构建；或本地 `pnpm deploy:cf` 直接部署。
 4. 配置上表中的环境变量，`LLM_API_KEY` 以 secret 写入。
@@ -96,6 +99,6 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ## 8. 验证口径
 
-- 单测全绿 + `typecheck` 通过 + `next build` 通过；
-- `wrangler`/OpenNext 本地 build 冒烟通过（需用户终端安装依赖后执行）；
+- 单测 23/23 通过 + `typecheck` 通过（本环境 CLI 的 fs 代理不支持 `next build`，需用户终端执行）；
+- 用户终端 `pnpm install` 后：`pnpm preview:cf` 本地 Workers 运行时冒烟通过；
 - 线上 E2E 9/9 通过（`BASE_URL` 指向 Workers 域名）。
