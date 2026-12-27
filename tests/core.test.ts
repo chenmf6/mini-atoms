@@ -197,3 +197,36 @@ test('prompt: 迭代契约要求增量输出', () => {
   assert.doesNotMatch(buildUserPrompt('改主题色', '<FILE path="index.html">\n...</FILE>'), /COMPLETE updated set/);
   assert.match(SYSTEM_PROMPT, /incremental update request, output ONLY the files that need modification/);
 });
+
+test('bundle: parseArtifactFiles 容错漏写 </FILE> 与末尾截断', () => {
+  const truncated = [
+    '<FILE path="index.html">',
+    '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles/main.css"></head><body><script src="js/app.js"></script></body></html>',
+    '<FILE path="styles/main.css">',
+    ':root { --bg: #f8f8f6; } .delete-btn { border-radius: 6px;', // 截断在 CSS 中途，无 </FILE>
+  ].join('\n');
+  const files = parseArtifactFiles(truncated);
+  assert.deepEqual(files.map((f) => f.path), ['index.html', 'styles/main.css']);
+  assert.match(files[0].content, /<\/html>/);
+  assert.match(files[1].content, /--bg/);
+});
+
+test('bundle: 本地脚本/样式引用在产物中缺失时移除，不误判为外链（截断回归）', () => {
+  const files = [
+    { path: 'index.html', type: 'text' as const, content: '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles/main.css"></head><body><p>hello world content here</p><script src="js/app.js"></script></body></html>' },
+    { path: 'styles/main.css', type: 'text' as const, content: ':root { --bg: #f8f8f6; }' },
+  ];
+  const html = bundleFiles(files);
+  assert.equal(validateArtifact(html).ok, true, validateArtifact(html).reason);
+  assert.doesNotMatch(html, /<script\b[^>]*src=/i, '缺失的本地脚本标签应被移除');
+  assert.doesNotMatch(html, /<link\b[^>]*stylesheet/i, '缺失的本地样式标签应被移除');
+  assert.match(html, /<style>/);
+});
+
+test('validateArtifact: 精确区分外链脚本与未内联的本地脚本', () => {
+  assert.match(validateArtifact('<!DOCTYPE html><html><body><script src="https://cdn.example/a.js"></script><p>content here</p></body></html>').reason!, /外链脚本/);
+  const local = validateArtifact('<!DOCTYPE html><html><body><script src="js/app.js"></script><p>content here</p></body></html>');
+  assert.equal(local.ok, false);
+  assert.match(local.reason!, /产物不完整/);
+  assert.match(local.reason!, /js\/app\.js/);
+});

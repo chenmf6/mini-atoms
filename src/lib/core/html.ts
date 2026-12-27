@@ -61,8 +61,19 @@ export function injectStorageShim(html: string, seed: Record<string, string> = {
 /** 校验生成物是否满足沙箱安全与可交互要求。 */
 export function validateArtifact(html: string): { ok: boolean; reason?: string } {
   if (!html || !isHtmlLike(html)) return { ok: false, reason: '非完整 HTML 文档' };
-  if (/<script[^>]+src=/i.test(html)) return { ok: false, reason: '包含外链脚本，沙箱下不可靠' };
-  if (/<link[^>]+rel=["']?stylesheet/i.test(html)) return { ok: false, reason: '包含外链样式' };
+  const scriptSrc = html.match(/<script[^>]+src=["']([^"']+)["']/i)?.[1];
+  if (scriptSrc) {
+    return /^(https?:|\/\/)/i.test(scriptSrc)
+      ? { ok: false, reason: '包含外链脚本，沙箱下不可靠' }
+      : { ok: false, reason: `产物不完整：本地脚本 ${scriptSrc} 未内联（可能输出被截断）` };
+  }
+  const linkHref = html.match(/<link[^>]+rel=["']?stylesheet["']?[^>]*href=["']([^"']+)["']/i)?.[1]
+    ?? html.match(/<link[^>]+href=["']([^"']+)["'][^>]*rel=["']?stylesheet/i)?.[1];
+  if (linkHref) {
+    return /^(https?:|\/\/)/i.test(linkHref)
+      ? { ok: false, reason: '包含外链样式' }
+      : { ok: false, reason: `产物不完整：本地样式 ${linkHref} 未内联（可能输出被截断）` };
+  }
   if (html.length < 50) return { ok: false, reason: '内容过短，疑似截断' };
   return { ok: true };
 }

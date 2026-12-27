@@ -4,3 +4,7 @@ verifyDepsBeforeRun: false
 # 2) lockfile 已固定且通过完整性校验（443/443），放宽 24h 新包冷却期；
 #    否则任一当天发布的传递依赖（如 minimatch@11.0.28）会卡死本地与 CI 安装
 minimumReleaseAge: 0
+# 3) 允许 esbuild / workerd 的 postinstall 构建脚本，消除 ERR_PNPM_IGNORED_BUILDS
+allowBuilds:
+  esbuild: true
+  workerd: true
