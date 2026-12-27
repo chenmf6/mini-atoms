@@ -1,5 +1,4 @@
 import type { Store } from './store-types.ts';
-import { createDemoStore } from './store-demo.ts';
 import { createSupabaseStore } from './store-supabase.ts';
 
 const g = globalThis as unknown as { __miniAtomsStore?: Promise<Store> };
@@ -16,9 +15,11 @@ export async function getStore(): Promise<Store> {
     const cached = await g.__miniAtomsStore;
     if (STORE_METHODS.every((m) => typeof cached[m] === 'function')) return cached;
   }
-  g.__miniAtomsStore = (async () =>
-    process.env.DATA_BACKEND === 'supabase'
-      ? createSupabaseStore()
-      : createDemoStore())();
+  g.__miniAtomsStore = (async () => {
+    if (process.env.DATA_BACKEND === 'supabase') return createSupabaseStore();
+    // ADR-003：demo store 依赖 node:fs，仅在本地开发按需加载，避免进入 Workers 生产执行路径
+    const { createDemoStore } = await import('./store-demo.ts');
+    return createDemoStore();
+  })();
   return g.__miniAtomsStore;
 }

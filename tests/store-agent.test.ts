@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createDemoStore } from '../src/lib/server/store-demo.ts';
+import { getStore } from '../src/lib/server/store.ts';
 import { runGenerate } from '../src/lib/server/agent.ts';
 import { validateArtifact } from '../src/lib/core/html.ts';
 
@@ -92,4 +93,23 @@ test('runGenerate: plan 模式只输出规划不产生版本', async () => {
   assert.equal(events.filter((e) => e.event === 'version').length, 0);
   assert.equal(events.at(-1)?.event, 'done');
   assert.equal((await store.listVersions(p.id)).length, 0);
+});
+
+test('getStore: 按 DATA_BACKEND 选择后端（demo 动态加载 / supabase 不触发 demo 分支）', async () => {
+  const g = globalThis as any;
+  const prev = g.__miniAtomsStore;
+  try {
+    g.__miniAtomsStore = undefined;
+    delete process.env.DATA_BACKEND;
+    const demo = await getStore();
+    assert.equal(typeof demo.createProject, 'function');
+    assert.equal(typeof demo.deleteProject, 'function');
+
+    g.__miniAtomsStore = undefined;
+    process.env.DATA_BACKEND = 'supabase';
+    await assert.rejects(() => getStore(), /DATA_BACKEND=supabase 需要/);
+  } finally {
+    g.__miniAtomsStore = prev;
+    delete process.env.DATA_BACKEND;
+  }
 });

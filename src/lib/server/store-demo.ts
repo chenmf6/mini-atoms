@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+// ADR-003：用 Web 标准 crypto.randomUUID，去掉 node:crypto 依赖
+const randomUUID = () => globalThis.crypto.randomUUID();
 import type { Store } from './store-types.ts';
 import type { Project, Message, ArtifactVersion, ActivityEvent, ProjectSnapshot, Role } from '../core/types.ts';
 
