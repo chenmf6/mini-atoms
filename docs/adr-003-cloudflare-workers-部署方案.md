@@ -115,7 +115,7 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 
 ## 8. 验证口径
 
-- 环境：Node 24（`.nvmrc`）、pnpm 12；`pnpm-workspace.yaml` 已关闭前置安装检查与冷却期拦截。
+- 环境：Node 24（`.nvmrc`）、pnpm 12（`packageManager: "pnpm@12.31.0"`，Corepack 在 CI 自动匹配，避免 Workers Builds 默认 pnpm 9 读取纯配置 `pnpm-workspace.yaml` 报 `packages field missing or empty`）；`pnpm-workspace.yaml` 已关闭前置安装检查与冷却期拦截。
 - 单测 23/23 通过 + `typecheck` 通过（本环境 CLI 的 fs 代理不支持 `next build`，需用户终端执行）；
 - 用户终端 `pnpm install` 后：`pnpm preview:cf` 本地 Workers 运行时冒烟通过；
 - 线上 E2E 9/9 通过（`BASE_URL` 指向 Workers 域名）。
