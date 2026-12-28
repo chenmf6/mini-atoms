@@ -111,6 +111,7 @@ MVP 需要一个可公开访问的线上链接。原计划部署到 Vercel，现
 | OpenNext 与 Next.js 版本兼容 | 升级 Next 时需同步适配版本 | 锁定 `@opennextjs/cloudflare` 与 `next` 组合，升级前跑本地 build 冒烟 |
 | `wrangler deploy` 覆盖 dashboard 变量 | 本地或 CI 部署会删除 dashboard 配的明文变量，线上报缺 `SUPABASE_URL` | `wrangler.jsonc` 设 `keep_vars = true`；dashboard 与 `vars` 变量不重名 |
 | CI 容器 Node 版本过低 | undici@8 要求 `>=22.19.0`，否则 `zlib.createZstdDecompress` 崩溃 | Build variables 设 `NODE_VERSION = 24`，与 `.nvmrc` 一致 |
+| Supabase 免费版 7 天无活动自动暂停 | 用户隔周打开链接时数据库已暂停，页面报错/白屏 | `.github/workflows/keep-alive.yml` 每 3 天 ping 线上 `/api/projects`（真实 `SELECT`），重置暂停计时器；失败邮件告警，Dashboard 点 Resume 恢复（1 年内）。根治可升级 Pro |
 
 ## 8. 验证口径
 

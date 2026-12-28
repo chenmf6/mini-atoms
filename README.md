@@ -60,10 +60,15 @@ src/app/api/        projects / generate / rollback / publish / gallery
 src/app/            Home、工作台、my-projects、公开画廊
 src/components/     Sidebar / Composer / HomeCreate / WorkspaceClient / WorkspaceViews / ProjectsClient
 scripts/            test.sh、e2e.mjs
+.github/workflows/  keep-alive.yml（Supabase 免费版定时保活）
 tests/              核心单测（node --experimental-strip-types --test）
 supabase/migrations/ 001_init.sql、002_workspace_views.sql
 logs/               测试日志输出（gitignore）
 ```
+
+## 访问说明
+
+若线上链接暂时打不开，请联系我重启服务即可。
 
 ## 继续投入的扩展优先级
 
